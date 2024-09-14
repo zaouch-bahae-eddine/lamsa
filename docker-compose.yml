@@ -9,6 +9,7 @@ services:
       - S3_ENDPOINT=http://minio:9000  # MinIO service endpoint in the Docker network
     depends_on:
       - minio
+      - rabbitmq
       - db
 
   upload_video_microservice:
@@ -21,6 +22,19 @@ services:
       - S3_ENDPOINT=http://minio:9000  # MinIO service endpoint in the Docker network
     depends_on:
       - minio
+      - rabbitmq
+
+  transcribe_video_microservice:
+    build: ./transcribe_video_microservice
+    ports:
+      - "3002:3002"  # Map microservice's port to localhost
+    environment:
+      - AWS_ACCESS_KEY_ID=admin
+      - AWS_SECRET_ACCESS_KEY=password
+      - S3_ENDPOINT=http://minio:9000  # MinIO service endpoint in the Docker network
+    depends_on:
+      - minio
+      - rabbitmq
 
   minio:
     image: minio/minio
@@ -45,6 +59,15 @@ services:
       - "5432:5432"  # PostgreSQL port
     volumes:
       - db-data:/var/lib/postgresql/data
+
+  rabbitmq:
+    image: rabbitmq:latest
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=password
+    ports:
+      - "5672:5672"  # RabbitMQ port
+      - "15672:15672"  # RabbitMQ management port
 
 volumes:
   db-data:

@@ -1,6 +1,6 @@
 var express = require('express');
 var app = express();
-const uploadRoutes = require('../reoutes/upload');
+const uploadRoutes = require('./src/routes/upload');
 
 app.use(express.json());
 
