@@ -21,8 +21,10 @@ services:
       - AWS_SECRET_ACCESS_KEY=password
       - S3_ENDPOINT=http://minio:9000  # MinIO service endpoint in the Docker network
     depends_on:
-      - minio
-      - rabbitmq
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   transcribe_video_microservice:
     build: ./transcribe_video_microservice
@@ -33,8 +35,10 @@ services:
       - AWS_SECRET_ACCESS_KEY=password
       - S3_ENDPOINT=http://minio:9000  # MinIO service endpoint in the Docker network
     depends_on:
-      - minio
-      - rabbitmq
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   minio:
     image: minio/minio
@@ -68,6 +72,11 @@ services:
     ports:
       - "5672:5672"  # RabbitMQ port
       - "15672:15672"  # RabbitMQ management port
+    healthcheck:
+      test: ["CMD", "rabbitmqctl", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
 
 volumes:
   db-data:

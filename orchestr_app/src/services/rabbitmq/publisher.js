@@ -1,6 +1,6 @@
 const amqp = require('amqplib');
 
-const rabbitmqUrl = 'amqp://localhost';
+const rabbitmqUrl = 'amqp://admin:password@rabbitmq:5672/';
 
 async function publishMessage(queue, message) {
   try {
