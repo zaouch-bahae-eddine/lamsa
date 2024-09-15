@@ -15,7 +15,7 @@ async function consumeMessage(queue) {
       durable: false
     });
 
-    console.log(`Waiting for messages in ${queue}. To exit press CTRL+C`);
+    console.log(`Waiting  for messages in ${queue}. To exit press CTRL+C`);
 
     // Consume messages from the queue
     channel.consume(queue, (msg) => {

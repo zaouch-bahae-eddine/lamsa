@@ -11,6 +11,8 @@ services:
       - minio
       - rabbitmq
       - db
+    volumes:
+      - ./orchestr_app:/user/src/app
 
   upload_video_microservice:
     build: ./upload_video_microservice
@@ -25,6 +27,8 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_healthy
+    volumes:
+      - ./upload_video_microservice:/usr/src/app
 
   transcribe_video_microservice:
     build: ./transcribe_video_microservice
@@ -39,6 +43,9 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_healthy
+    volumes:
+      - ./transcribe_video_microservice:/usr/src/app
+    command: air
 
   minio:
     image: minio/minio

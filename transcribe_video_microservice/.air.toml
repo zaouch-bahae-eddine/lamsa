@@ -1,0 +1,8 @@
+# Config file for Air live reloading
+[build]
+  cmd = "go build -o ./tmp/main.exe main.go"
+  bin = "./tmp/main.exe"
+  full_bin = "./tmp/main.exe"
+
+[log]
+  level = "debug"

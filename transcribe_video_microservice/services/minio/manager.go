@@ -29,5 +29,5 @@ func DownloadVideoFromMinIO(minioClient *minio.Client, videoName string, outputP
         return err
     }
     log.Printf("Successfully downloaded video %s", videoName)
-    return obj
+    return nil
 }

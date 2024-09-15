@@ -17,14 +17,28 @@ func ExtractAudio(videoFile string, outputAudio string) error {
     return nil
 }
 
-// Chunk the audio into 30-second segments (with optional silence detection)
-func ChunkAudio(inputAudio string, chunkPattern string) error {
-    cmd := exec.Command("ffmpeg", "-i", inputAudio, "-f", "segment", "-segment_time", "30", "-c", "copy", chunkPattern)
-    err := cmd.Run()
-    if err != nil {
-        log.Fatalf("Error chunking audio: %v", err)
-        return err
+
+
+func chanckAudio(audioData []byte, threshold float64, silenceTime time.Duration, chunckSize time.Duration, sampleSize int) error {
+	sampleSize := 2                // Assuming 16-bit PCM (2 bytes per sample)
+	bytesPerSecond := sampleRate * sampleSize
+	chunkBytes := int(chunkSize.Seconds()) * bytesPerSecond
+	silenceBytes := int(silenceTime.Seconds()) * bytesPerSecond
+
+	var currentChunk []byte
+	var chunkStart int
+	var silenceDuration int
+	reader := bytes.NewReader(audioData)
+	buffer := make([]byte, sampleSize)
+    
+    for {
+		_, err := reader.Read(buffer)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
     }
-    log.Printf("Audio chunked successfully: %s", chunkPattern)
-    return nil
+
 }

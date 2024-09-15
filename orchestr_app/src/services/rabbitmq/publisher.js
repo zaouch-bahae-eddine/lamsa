@@ -12,7 +12,7 @@ async function publishMessage(queue, message) {
 
     // Assert a queue into existence
     await channel.assertQueue(queue, {
-      durable: false
+      durable: true
     });
 
     // Send message to queue

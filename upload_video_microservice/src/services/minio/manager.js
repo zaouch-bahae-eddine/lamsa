@@ -34,7 +34,7 @@ const removeObject = async (bucketName, objectName) => {
     }
 };
 
-export {
+module.exports = {
     getObject,
     uploadObject,
     removeObject,

@@ -1,5 +1,8 @@
 FROM golang:1
 
+# Install Air for live reloading
+RUN go install github.com/air-verse/air@latest
+
 # Set working directory in container
 WORKDIR /usr/src/app
 
@@ -14,4 +17,4 @@ RUN go mod download
 COPY . .
 
 # Start the application
-CMD ["go", "run", "main.go"]
+CMD [air]
