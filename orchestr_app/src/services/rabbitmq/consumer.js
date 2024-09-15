@@ -30,5 +30,4 @@ async function consumeMessage(queue) {
   }
 }
 
-// Consume messages from 'test_queue'
-consumeMessage('test_queue');
+module.exports = { consumeMessage };

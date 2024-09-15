@@ -28,5 +28,4 @@ async function publishMessage(queue, message) {
   }
 }
 
-// Publish a test message to 'test_queue'
-// publishMessage('test_queue', 'Hello from RabbitMQ!');
+module.exports = { publishMessage };
