@@ -9,7 +9,7 @@ import (
 	"os"
 	"bytes"
 	"time"
-	"path/filepath"
+	// "path/filepath"
 )
 
 // Extract audio from video using FFmpeg
@@ -59,11 +59,12 @@ func ChunkAudio(buf *audio.IntBuffer, sampleRate int, chunkDuration float64, sil
 
     for i := 0; i < len(buf.Data); i++ {
         currentChunk.Data = append(currentChunk.Data, buf.Data[i])
-
         if len(currentChunk.Data) >= samplesPerChunk {
+			// log.Printf("Chunk length: %d", buf.Data[i])
             if isSilent(buf.Data[i], silenceThreshold) {
 				silenceChunk.Data = append(silenceChunk.Data, buf.Data[i])
 				if len(silenceChunk.Data) >= samplesPerSilence {
+					log.Printf("Silence length: %d", len(currentChunk.Data))
 					saveChunck(currentChunk)
 					currentChunk = &audio.IntBuffer{}
 					silenceChunk = &audio.IntBuffer{}
@@ -93,10 +94,11 @@ func abs(x int) int {
 
 func saveChunck(chunk *audio.IntBuffer) {
 	// create process for chunk
+	log.Printf("Chunk length: %d", len(chunk.Data))
 	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunk-%d.wav", time.Now().UnixNano())
-	if err := os.MkdirAll(filepath.Dir(filename), os.ModePerm); err != nil {
-		log.Fatalf("Error creating chunk directory: %v", err)
-	}
+	// if err := os.MkdirAll(filepath.Dir(filename), os.ModePerm); err != nil {
+	// 	log.Fatalf("Error creating chunk directory: %v", err)
+	// }
 	file, err := os.Create(filename)
 	if err != nil {
 		log.Printf("Error creating chunk file: %v", err)
