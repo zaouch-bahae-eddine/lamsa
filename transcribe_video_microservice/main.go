@@ -2,14 +2,24 @@ package main
 
 import (
 	"log"
-	"transcribe_video_microservice/services/rabbitmq"
+	"transcribe_video_microservice/services/audio"
 )
 
 func main() {
-	// Listen to the RabbitMQ queue
-	log.Println("Listening to the RabbitMQ queue...")
-	rabbitmq.ListenToQueue(func(msg []byte) {
-		// Process the video file
-		log.Printf(string(msg))
-	})
+	
+	// Extract audio from video
+	videoFile := "./tmp/labo/v/video.mp4"
+	outputAudio := "./tmp/labo/a/audio.wav"
+	filename, err := audio.ExtractAudioFromLocal(videoFile, outputAudio)
+	log.Printf("Audio extracted successfully: %s", filename)
+	if err != nil {
+		log.Fatalf("Error extracting audio: %v", err)
+	}
+
+	// Load audio data
+	audioData, err := audio.LoadAudioDataFromLocal(outputAudio)
+	if err != nil {
+		log.Fatalf("Error loading audio data: %v", err)
+	}
+	audio.ChunkAudio(audioData, 44100, 1.0, 100, 0.5)
 }
