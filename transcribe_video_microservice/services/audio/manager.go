@@ -9,7 +9,6 @@ import (
 	"os"
 	"bytes"
 	"time"
-	// "path/filepath"
 )
 
 // Extract audio from video using FFmpeg
@@ -51,33 +50,33 @@ func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 	return pcmBuffer, nil
 }
 
-func ChunkAudio(buf *audio.IntBuffer, sampleRate int, chunkDuration float64, silenceThreshold int, silenceDuration float64) {
-    samplesPerChunk := int(chunkDuration * float64(sampleRate))
+func ChunckAudio(buf *audio.IntBuffer, sampleRate int, chunckDuration float64, silenceThreshold int, silenceDuration float64) {
+    samplesPerChunck := int(chunckDuration * float64(sampleRate))
 	samplesPerSilence := int(silenceDuration * float64(sampleRate))
-    currentChunk := &audio.IntBuffer{}
-	silenceChunk := &audio.IntBuffer{}
+    currentChunck := &audio.IntBuffer{}
+	silenceChunck := &audio.IntBuffer{}
 
     for i := 0; i < len(buf.Data); i++ {
-        currentChunk.Data = append(currentChunk.Data, buf.Data[i])
-        if len(currentChunk.Data) >= samplesPerChunk {
-			// log.Printf("Chunk length: %d", buf.Data[i])
+        currentChunck.Data = append(currentChunck.Data, buf.Data[i])
+        if len(currentChunck.Data) >= samplesPerChunck {
+			// log.Printf("Chunck length: %d", buf.Data[i])
             if isSilent(buf.Data[i], silenceThreshold) {
-				silenceChunk.Data = append(silenceChunk.Data, buf.Data[i])
-				if len(silenceChunk.Data) >= samplesPerSilence {
-					log.Printf("Silence length: %d", len(currentChunk.Data))
-					saveChunck(currentChunk)
-					currentChunk = &audio.IntBuffer{}
-					silenceChunk = &audio.IntBuffer{}
+				silenceChunck.Data = append(silenceChunck.Data, buf.Data[i])
+				if len(silenceChunck.Data) >= samplesPerSilence {
+					log.Printf("Silence length: %d", len(currentChunck.Data))
+					saveChunck(currentChunck, sampleRate)
+					currentChunck = &audio.IntBuffer{}
+					silenceChunck = &audio.IntBuffer{}
 				}
-            } else if len(silenceChunk.Data) > 0 {
-				silenceChunk = &audio.IntBuffer{}
+            } else if len(silenceChunck.Data) > 0 {
+				silenceChunck = &audio.IntBuffer{}
 			}
         }
     }
 
-    // Add the final chunk if it exists
-    if len(currentChunk.Data) > 0 {
-		saveChunck(currentChunk)
+    // Add the final chunck if it exists
+    if len(currentChunck.Data) > 0 {
+		saveChunck(currentChunck, sampleRate)
     }
 }
 
@@ -92,24 +91,23 @@ func abs(x int) int {
 	return x
 }
 
-func saveChunck(chunk *audio.IntBuffer) {
-	// create process for chunk
-	log.Printf("Chunk length: %d", len(chunk.Data))
-	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunk-%d.wav", time.Now().UnixNano())
-	// if err := os.MkdirAll(filepath.Dir(filename), os.ModePerm); err != nil {
-	// 	log.Fatalf("Error creating chunk directory: %v", err)
-	// }
+func saveChunck(chunck *audio.IntBuffer, sampleRate int) {
+	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunck-%d.wav", time.Now().UnixNano())
+    chunck.Format = &audio.Format{
+        NumChannels: 1,
+        SampleRate: sampleRate,
+    }
 	file, err := os.Create(filename)
 	if err != nil {
-		log.Printf("Error creating chunk file: %v", err)
+		log.Printf("Error creating chunck file: %v", err)
 	}
 	defer file.Close()
 
 	encoder := wav.NewEncoder(file, 44100, 16, 1, 1)
-	if err := encoder.Write(chunk); err != nil {
-		log.Printf("Error writing chunk file: %v", err)
+	if err := encoder.Write(chunck); err != nil {
+		log.Printf("Error writing chunck file: %v", err)
 	}
 	if err := encoder.Close(); err != nil {
-		log.Printf("Error closing chunk file: %v", err)
+		log.Printf("Error closing chunck file: %v", err)
 	}
 }
