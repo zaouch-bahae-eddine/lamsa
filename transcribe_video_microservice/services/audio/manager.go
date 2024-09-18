@@ -1,28 +1,43 @@
 package audio
 
 import (
-	"fmt"
-    "log"
-    "os/exec"
-	"github.com/go-audio/wav"
-	"github.com/go-audio/audio"
-	"os"
 	"bytes"
+	"fmt"
+	"log"
+	"math"
+	"os"
+	"os/exec"
 	"time"
+
+	"github.com/go-audio/audio"
+	"github.com/go-audio/wav"
 )
+
+const FRAME_SIZE = 0.02           // 20ms chunks for RMS calculation
+const MAX_ENERGY_THRESHOLD = 0.1  // 10% of the max energy
+const WHITE_NOISE_DURATION = 0.25 // 250ms
+const SAMPLE_RATE = 44100
+
+func whiteNoise() []int {
+	whiteNoiseArray := make([]int, WHITE_NOISE_DURATION*SAMPLE_RATE)
+	for i := 0; i < len(whiteNoiseArray); i++ {
+		whiteNoiseArray[i] = 1
+	}
+	return whiteNoiseArray
+}
 
 // Extract audio from video using FFmpeg
 func ExtractAudioFromLocal(videoFile string, outputAudio string) (string, error) {
 	var stderr bytes.Buffer
 
-	cmd := exec.Command("ffmpeg", "-i", videoFile, "-ac", "1", "-vn", "-ar", "44100", "-sample_fmt", "s16", outputAudio)
-    cmd.Stderr = &stderr
+	cmd := exec.Command("ffmpeg", "-i", videoFile, "-ac", "1", "-vn", "-ar", fmt.Sprintf("%d", SAMPLE_RATE), "-sample_fmt", "s16", outputAudio)
+	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if err != nil {
-        log.Printf("Error extracting audio: %s", stderr.String())
-        return "", err
-    }
-    return outputAudio, nil
+		log.Printf("Error extracting audio: %s", stderr.String())
+		return "", err
+	}
+	return outputAudio, nil
 }
 
 // TODO: extract audio from minio object (video)
@@ -50,53 +65,66 @@ func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 	return pcmBuffer, nil
 }
 
-func ChunckAudio(buf *audio.IntBuffer, sampleRate int, chunckDuration float64, silenceThreshold int, silenceDuration float64) {
-    samplesPerChunck := int(chunckDuration * float64(sampleRate))
-	samplesPerSilence := int(silenceDuration * float64(sampleRate))
-    currentChunck := &audio.IntBuffer{}
+func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
+	silenceThreshold := calculateThresholdSilence(buf, SAMPLE_RATE)
+	silenceDuration := 0.25
+	whiteNoise := whiteNoise()
+
+	samplesPerChunck := int(chunckDuration * float64(SAMPLE_RATE))
+	samplesPerSilence := int(silenceDuration * float64(SAMPLE_RATE))
+
+	currentChunck := &audio.IntBuffer{}
 	silenceChunck := &audio.IntBuffer{}
 
-    for i := 0; i < len(buf.Data); i++ {
-        currentChunck.Data = append(currentChunck.Data, buf.Data[i])
-        if len(currentChunck.Data) >= samplesPerChunck {
-			// log.Printf("Chunck length: %d", buf.Data[i])
-            if isSilent(buf.Data[i], silenceThreshold) {
-				silenceChunck.Data = append(silenceChunck.Data, buf.Data[i])
-				if len(silenceChunck.Data) >= samplesPerSilence {
-					log.Printf("Silence length: %d", len(currentChunck.Data))
-					saveChunck(currentChunck, sampleRate)
-					currentChunck = &audio.IntBuffer{}
-					silenceChunck = &audio.IntBuffer{}
-				}
-            } else if len(silenceChunck.Data) > 0 {
+	for i := 0; i < len(buf.Data); i++ {
+		// Skip silence in the beginning
+		if currentChunck.Data == nil && buf.Data[i] < silenceThreshold {
+			continue
+		}
+
+		if len(currentChunck.Data) < samplesPerChunck {
+			currentChunck.Data = append(currentChunck.Data, buf.Data[i])
+			continue
+		}
+
+		if isSilent(buf.Data[i], silenceThreshold) {
+			silenceChunck.Data = append(silenceChunck.Data, buf.Data[i])
+			if len(silenceChunck.Data) >= samplesPerSilence {
+				log.Printf("Silence length: %d", len(currentChunck.Data))
+				currentChunck.Data = append(whiteNoise, currentChunck.Data...)
+				currentChunck.Data = append(currentChunck.Data, whiteNoise...)
+				saveChunck(currentChunck)
+				currentChunck = &audio.IntBuffer{}
 				silenceChunck = &audio.IntBuffer{}
 			}
-        }
-    }
+		} else {
+			if len(silenceChunck.Data) > 0 {
+				silenceChunck = &audio.IntBuffer{}
+			}
+			currentChunck.Data = append(currentChunck.Data, buf.Data[i])
+		}
+	}
 
-    // Add the final chunck if it exists
-    if len(currentChunck.Data) > 0 {
-		saveChunck(currentChunck, sampleRate)
-    }
+	// Add the final chunck if it exists
+	if len(currentChunck.Data) > SAMPLE_RATE {
+		currentChunck.Data = append(whiteNoise, currentChunck.Data...)
+		currentChunck.Data = append(currentChunck.Data, whiteNoise...)
+		saveChunck(currentChunck)
+	}
 }
 
 func isSilent(sample int, silenceThreshold int) bool {
-	return abs(sample) < silenceThreshold
+	return math.Abs(float64(sample)) < float64(silenceThreshold)
 }
 
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
-}
-
-func saveChunck(chunck *audio.IntBuffer, sampleRate int) {
+func saveChunck(chunck *audio.IntBuffer) {
+	// TODO: update chunck filename
 	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunck-%d.wav", time.Now().UnixNano())
-    chunck.Format = &audio.Format{
-        NumChannels: 1,
-        SampleRate: sampleRate,
-    }
+
+	chunck.Format = &audio.Format{
+		NumChannels: 1,
+		SampleRate:  SAMPLE_RATE,
+	}
 	file, err := os.Create(filename)
 	if err != nil {
 		log.Printf("Error creating chunck file: %v", err)
@@ -110,4 +138,32 @@ func saveChunck(chunck *audio.IntBuffer, sampleRate int) {
 	if err := encoder.Close(); err != nil {
 		log.Printf("Error closing chunck file: %v", err)
 	}
+}
+
+func calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
+	sum := 0
+	for i := start; i < end; i++ {
+		sum += audioBuffer.Data[i] * audioBuffer.Data[i]
+	}
+	return math.Sqrt(float64(sum) / float64(end-start))
+}
+
+func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int {
+	energy := []float64{}
+	frameSize := int(float64(sampleRate) * FRAME_SIZE) // 20ms
+	maxEnergy := 0.0
+	// Calculate RMS of the audio buffer
+	for i := 0; i < len(audioBuffer.Data)/frameSize; i++ {
+		start := i * frameSize
+		end := start + frameSize
+		if end > len(audioBuffer.Data) {
+			end = len(audioBuffer.Data)
+		}
+		rms := calculateRMS(audioBuffer, start, end)
+		energy = append(energy, rms)
+		if maxEnergy < rms {
+			maxEnergy = rms
+		}
+	}
+	return int(maxEnergy * 0.1)
 }
