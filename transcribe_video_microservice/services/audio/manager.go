@@ -21,7 +21,7 @@ const SAMPLE_RATE = 44100
 func whiteNoise() []int {
 	whiteNoiseArray := make([]int, WHITE_NOISE_DURATION*SAMPLE_RATE)
 	for i := 0; i < len(whiteNoiseArray); i++ {
-		whiteNoiseArray[i] = 1
+		whiteNoiseArray[i] = 0
 	}
 	return whiteNoiseArray
 }
@@ -68,7 +68,7 @@ func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 	silenceThreshold := calculateThresholdSilence(buf, SAMPLE_RATE)
 	silenceDuration := 0.25
-	whiteNoise := whiteNoise()
+	wn := whiteNoise()
 
 	samplesPerChunck := int(chunckDuration * float64(SAMPLE_RATE))
 	samplesPerSilence := int(silenceDuration * float64(SAMPLE_RATE))
@@ -79,6 +79,7 @@ func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 	for i := 0; i < len(buf.Data); i++ {
 		// Skip silence in the beginning
 		if currentChunck.Data == nil && buf.Data[i] < silenceThreshold {
+			log.Printf("Skipping silence in the beginning")
 			continue
 		}
 
@@ -90,15 +91,16 @@ func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 		if isSilent(buf.Data[i], silenceThreshold) {
 			silenceChunck.Data = append(silenceChunck.Data, buf.Data[i])
 			if len(silenceChunck.Data) >= samplesPerSilence {
-				log.Printf("Silence length: %d", len(currentChunck.Data))
-				currentChunck.Data = append(whiteNoise, currentChunck.Data...)
-				currentChunck.Data = append(currentChunck.Data, whiteNoise...)
+				currentChunck.Data = append(currentChunck.Data, silenceChunck.Data...)
+				currentChunck.Data = append(wn, currentChunck.Data...)
+				currentChunck.Data = append(currentChunck.Data, wn...)
 				saveChunck(currentChunck)
 				currentChunck = &audio.IntBuffer{}
 				silenceChunck = &audio.IntBuffer{}
 			}
 		} else {
 			if len(silenceChunck.Data) > 0 {
+				currentChunck.Data = append(currentChunck.Data, silenceChunck.Data...)
 				silenceChunck = &audio.IntBuffer{}
 			}
 			currentChunck.Data = append(currentChunck.Data, buf.Data[i])
@@ -107,8 +109,8 @@ func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 
 	// Add the final chunck if it exists
 	if len(currentChunck.Data) > SAMPLE_RATE {
-		currentChunck.Data = append(whiteNoise, currentChunck.Data...)
-		currentChunck.Data = append(currentChunck.Data, whiteNoise...)
+		currentChunck.Data = append(wn, currentChunck.Data...)
+		currentChunck.Data = append(currentChunck.Data, wn...)
 		saveChunck(currentChunck)
 	}
 }
@@ -149,7 +151,6 @@ func calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
 }
 
 func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int {
-	energy := []float64{}
 	frameSize := int(float64(sampleRate) * FRAME_SIZE) // 20ms
 	maxEnergy := 0.0
 	// Calculate RMS of the audio buffer
@@ -160,7 +161,6 @@ func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int
 			end = len(audioBuffer.Data)
 		}
 		rms := calculateRMS(audioBuffer, start, end)
-		energy = append(energy, rms)
 		if maxEnergy < rms {
 			maxEnergy = rms
 		}

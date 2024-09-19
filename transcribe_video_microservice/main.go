@@ -6,7 +6,7 @@ import (
 )
 
 func main() {
-	
+
 	// Extract audio from video
 	// videoFile := "./tmp/labo/v/video.mp4"
 	outputAudio := "./tmp/labo/a/audio.wav"
@@ -21,5 +21,5 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error loading audio data: %v", err)
 	}
-	audio.ChunckAudio(audioData, audioData.Format.SampleRate, 20, 2000, 0.5)
+	audio.ChunckAudio(audioData, 20)
 }
