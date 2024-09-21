@@ -2,12 +2,14 @@ package audio
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"log"
 	"math"
 	"os"
 	"os/exec"
 	"time"
+	"transcribe_video_microservice/services/rabbitmq"
 
 	"github.com/go-audio/audio"
 	"github.com/go-audio/wav"
@@ -17,6 +19,11 @@ const FRAME_SIZE = 0.02           // 20ms chunks for RMS calculation
 const MAX_ENERGY_THRESHOLD = 0.1  // 10% of the max energy
 const WHITE_NOISE_DURATION = 0.25 // 250ms
 const SAMPLE_RATE = 44100
+
+type AudioChunk struct {
+	UserID    int
+	ChunkPath string
+}
 
 func whiteNoise() []int {
 	whiteNoiseArray := make([]int, WHITE_NOISE_DURATION*SAMPLE_RATE)
@@ -77,12 +84,6 @@ func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 	silenceChunck := &audio.IntBuffer{}
 
 	for i := 0; i < len(buf.Data); i++ {
-		// Skip silence in the beginning
-		if currentChunck.Data == nil && buf.Data[i] < silenceThreshold {
-			log.Printf("Skipping silence in the beginning")
-			continue
-		}
-
 		if len(currentChunck.Data) < samplesPerChunck {
 			currentChunck.Data = append(currentChunck.Data, buf.Data[i])
 			continue
@@ -118,6 +119,8 @@ func isSilent(sample int, silenceThreshold int) bool {
 	return math.Abs(float64(sample)) < float64(silenceThreshold)
 }
 
+// Save chunck to disk
+// AND publish chunck to RabbitMQ
 func saveChunck(chunck *audio.IntBuffer) {
 	// TODO: update chunck filename
 	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunck-%d.wav", time.Now().UnixNano())
@@ -139,6 +142,8 @@ func saveChunck(chunck *audio.IntBuffer) {
 	if err := encoder.Close(); err != nil {
 		log.Printf("Error closing chunck file: %v", err)
 	}
+
+	publishChunckToRabbitMQ(&AudioChunk{UserID: 1, ChunkPath: filename})
 }
 
 func calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
@@ -165,4 +170,13 @@ func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int
 		}
 	}
 	return int(maxEnergy * 0.1)
+}
+
+func publishChunckToRabbitMQ(chunk *AudioChunk) {
+
+	msg, err := json.Marshal(chunk)
+	if err != nil {
+		log.Printf("Error marshalling chunck: %v", err)
+	}
+	rabbitmq.Publisher(string(msg), os.Getenv("audio_chunk_queue"))
 }

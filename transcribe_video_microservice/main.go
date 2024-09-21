@@ -6,7 +6,7 @@ import (
 )
 
 func main() {
-
+	ImportEnv()
 	// Extract audio from video
 	// videoFile := "./tmp/labo/v/video.mp4"
 	outputAudio := "./tmp/labo/a/audio.wav"
