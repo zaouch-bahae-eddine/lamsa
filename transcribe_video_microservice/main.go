@@ -2,11 +2,13 @@ package main
 
 import (
 	"log"
+	"transcribe_video_microservice/env"
 	"transcribe_video_microservice/services/audio"
+	"transcribe_video_microservice/services/wit"
 )
 
 func main() {
-	ImportEnv()
+	env.ImportEnv()
 	// Extract audio from video
 	// videoFile := "./tmp/labo/v/video.mp4"
 	outputAudio := "./tmp/labo/a/audio.wav"
@@ -22,4 +24,5 @@ func main() {
 		log.Fatalf("Error loading audio data: %v", err)
 	}
 	audio.ChunckAudio(audioData, 20)
+	wit.TranscribeAudios()
 }

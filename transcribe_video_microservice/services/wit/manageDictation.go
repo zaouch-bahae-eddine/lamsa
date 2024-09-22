@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 	"transcribe_video_microservice/services/audio"
+	"transcribe_video_microservice/services/rabbitmq"
 )
 
 const (
@@ -18,12 +19,17 @@ const (
 	API_URL     = "https://api.wit.ai/dictation?v=20240304"
 )
 
-func transcribeAudios() error {
-
+func TranscribeAudios() error {
+	err := rabbitmq.ListenToQueue(sendDictationRequest, os.Getenv("audio_chunk_queue"), 3, 10)
+	if err != nil {
+		log.Println("ERROR FROM LISTEN TO QUEUE", err)
+		return err
+	}
+	log.Println("QUEUE IS READING")
+	return nil
 }
 
-func sendDictationRequest(msg string) error {
-
+func sendDictationRequest(msg []byte) error {
 	var audioChunk audio.AudioChunk
 	err := json.Unmarshal([]byte(msg), &audioChunk)
 	if err != nil {
@@ -57,16 +63,7 @@ func sendDictationRequest(msg string) error {
 			time.Sleep(delay)
 		}
 	}
-
-	req, err := http.NewRequest("POST", API_URL, bytes.NewBuffer([]byte(audioChunk.ChunkPath)))
-	if err != nil {
-		log.Printf("Error creating request: %v", err)
-		return err
-	}
-	req.Header = http.Header{
-		"Authorization": {"Bearer 2FCBH5UFRJJG3BGWPQK5PKLGSAOC6QKW"},
-		"Content-Type":  {fmt.Sprintf("audio/raw;encoding=signed-integer;bits=16;rate=%d;endian=little", sampleRate)},
-	}
+	return nil
 }
 
 func sendRequest(apiURL string, fileContent []byte) error {
@@ -75,7 +72,10 @@ func sendRequest(apiURL string, fileContent []byte) error {
 		return fmt.Errorf("error creating request: %w", err)
 	}
 
-	req.Header.Set("Content-Type", "audio/wav")
+	req.Header = http.Header{
+		"Authorization": {"Bearer 2FCBH5UFRJJG3BGWPQK5PKLGSAOC6QKW"},
+		"Content-Type":  {"audio/wav"},
+	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
@@ -83,7 +83,12 @@ func sendRequest(apiURL string, fileContent []byte) error {
 		return fmt.Errorf("error sending request: %w", err)
 	}
 	defer resp.Body.Close()
-
+	responseBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		log.Println("Error reading response body:", err)
+	} else {
+		log.Println("Response Body:", string(responseBody))
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 	}

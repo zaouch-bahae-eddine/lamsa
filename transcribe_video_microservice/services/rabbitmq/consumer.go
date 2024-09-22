@@ -10,7 +10,8 @@ import (
 )
 
 // Function to connect and listen to the RabbitMQ queue
-func ListenToQueue(processingQueueMessage func([]byte), queueName string, numberWorker int, processPerMin int) {
+func ListenToQueue(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error {
+	log.Print("Listening to queue", queueName)
 	conn, err := amqp.Dial(os.Getenv("RABBITMQ_URL"))
 	if err != nil {
 		log.Fatalf("Failed to connect to RabbitMQ: %v", err)
@@ -20,6 +21,7 @@ func ListenToQueue(processingQueueMessage func([]byte), queueName string, number
 	ch, err := conn.Channel()
 	if err != nil {
 		log.Fatalf("Failed to open a channel: %v", err)
+		return err
 	}
 	defer ch.Close()
 
@@ -33,6 +35,7 @@ func ListenToQueue(processingQueueMessage func([]byte), queueName string, number
 	)
 	if err != nil {
 		log.Fatalf("Failed to declare a queue: %v", err)
+		return err
 	}
 
 	msgs, err := ch.Consume(
@@ -46,6 +49,7 @@ func ListenToQueue(processingQueueMessage func([]byte), queueName string, number
 	)
 	if err != nil {
 		log.Fatalf("Failed to register a consumer: %v", err)
+		return err
 	}
 
 	// Create a buffered channel to limit concurrent processing
@@ -87,6 +91,7 @@ func ListenToQueue(processingQueueMessage func([]byte), queueName string, number
 				// Acknowledge the message
 				if err := msg.Ack(false); err != nil {
 					log.Printf("Error acknowledging message: %v", err)
+					return
 				}
 			}()
 		}

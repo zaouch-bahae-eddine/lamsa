@@ -1,11 +1,11 @@
-package main
+package env
 
 import (
 	"os"
 )
 
 func ImportEnv() {
-	os.Setenv("RABBITMQ_URL", "amqp://admin:password@rabbitmq:5672/")
+	os.Setenv("RABBITMQ_URL", "amqp://admin:password@localhost:5672/")
 	os.Setenv("audio_chunk_queue", "audio_chunk_queue")
 	os.Setenv("video_queue", "video_queue")
 }
