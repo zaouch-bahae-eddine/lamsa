@@ -2,13 +2,14 @@ package main
 
 import (
 	"log"
-	"transcribe_video_microservice/env"
+	"transcribe_video_microservice/config"
 	"transcribe_video_microservice/services/audio"
 	"transcribe_video_microservice/services/wit"
 )
 
 func main() {
-	env.ImportEnv()
+	config.ImportEnv()
+	config.ImportDbEnv()
 	// Extract audio from video
 	// videoFile := "./tmp/labo/v/video.mp4"
 	outputAudio := "./tmp/labo/a/audio.wav"
