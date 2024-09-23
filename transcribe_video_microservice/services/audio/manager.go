@@ -20,9 +20,10 @@ const WHITE_NOISE_DURATION = 0.25 // 250ms
 const SAMPLE_RATE = 44100
 
 type AudioChunk struct {
-	VideoID   int
-	ChunkID   int
-	ChunkPath string
+	VideoID    int
+	ChunkID    int
+	ChunkPath  string
+	TotalChunk int
 }
 
 func whiteNoise() []int {
@@ -72,48 +73,48 @@ func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 	return pcmBuffer, nil
 }
 
-func ChunckAudio(buf *audio.IntBuffer, videoId int, chunckDuration float64) {
+func ChunkAudio(buf *audio.IntBuffer, videoId int, chunkDuration float64) {
 	silenceThreshold := calculateThresholdSilence(buf, SAMPLE_RATE)
 	silenceDuration := 0.25
 	white := whiteNoise()
 
-	samplesPerChunck := int(chunckDuration * float64(SAMPLE_RATE))
+	samplesPerChunk := int(chunkDuration * float64(SAMPLE_RATE))
 	samplesPerSilence := int(silenceDuration * float64(SAMPLE_RATE))
-
-	currentChunck := &audio.IntBuffer{}
-	silenceChunck := &audio.IntBuffer{}
+	totalChunks := len(buf.Data) / samplesPerChunk
+	currentChunk := &audio.IntBuffer{}
+	silenceChunk := &audio.IntBuffer{}
 	chunkId := 0
 	for i := 0; i < len(buf.Data); i++ {
-		if len(currentChunck.Data) < samplesPerChunck {
-			currentChunck.Data = append(currentChunck.Data, buf.Data[i])
+		if len(currentChunk.Data) < samplesPerChunk {
+			currentChunk.Data = append(currentChunk.Data, buf.Data[i])
 			continue
 		}
 
 		if isSilent(buf.Data[i], silenceThreshold) {
-			silenceChunck.Data = append(silenceChunck.Data, buf.Data[i])
-			if len(silenceChunck.Data) >= samplesPerSilence {
-				currentChunck.Data = append(white, currentChunck.Data...)
-				currentChunck.Data = append(currentChunck.Data, white...)
+			silenceChunk.Data = append(silenceChunk.Data, buf.Data[i])
+			if len(silenceChunk.Data) >= samplesPerSilence {
+				currentChunk.Data = append(white, currentChunk.Data...)
+				currentChunk.Data = append(currentChunk.Data, white...)
 				chunkId++
-				saveChunck(currentChunck, videoId, chunkId)
-				currentChunck = &audio.IntBuffer{}
-				silenceChunck = &audio.IntBuffer{}
+				saveChunk(currentChunk, videoId, chunkId, totalChunks)
+				currentChunk = &audio.IntBuffer{}
+				silenceChunk = &audio.IntBuffer{}
 			}
 		} else {
-			if len(silenceChunck.Data) > 0 {
-				currentChunck.Data = append(currentChunck.Data, silenceChunck.Data...)
-				silenceChunck = &audio.IntBuffer{}
+			if len(silenceChunk.Data) > 0 {
+				currentChunk.Data = append(currentChunk.Data, silenceChunk.Data...)
+				silenceChunk = &audio.IntBuffer{}
 			}
-			currentChunck.Data = append(currentChunck.Data, buf.Data[i])
+			currentChunk.Data = append(currentChunk.Data, buf.Data[i])
 		}
 	}
 
-	// Add the final chunck if it exists
-	if len(currentChunck.Data) > SAMPLE_RATE {
+	// Add the final chunk if it exists
+	if len(currentChunk.Data) > SAMPLE_RATE {
 		chunkId++
-		currentChunck.Data = append(white, currentChunck.Data...)
-		currentChunck.Data = append(currentChunck.Data, white...)
-		saveChunck(currentChunck, videoId, chunkId)
+		currentChunk.Data = append(white, currentChunk.Data...)
+		currentChunk.Data = append(currentChunk.Data, white...)
+		saveChunk(currentChunk, videoId, chunkId, totalChunks)
 	}
 }
 
@@ -121,31 +122,36 @@ func isSilent(sample int, silenceThreshold int) bool {
 	return math.Abs(float64(sample)) < float64(silenceThreshold)
 }
 
-// Save chunck to disk
-// AND publish chunck to RabbitMQ
-func saveChunck(chunck *audio.IntBuffer, videoId int, chunkId int) {
-	// TODO: update chunck filename
-	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunck-%d.wav", chunkId)
+// Save chunk to disk
+// AND publish chunk to RabbitMQ
+func saveChunk(chunk *audio.IntBuffer, videoId int, chunkId int, totalChunk int) {
+	// TODO: update chunk filename
+	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunk-%d.wav", chunkId)
 
-	chunck.Format = &audio.Format{
+	chunk.Format = &audio.Format{
 		NumChannels: 1,
 		SampleRate:  SAMPLE_RATE,
 	}
 	file, err := os.Create(filename)
 	if err != nil {
-		log.Printf("Error creating chunck file: %v", err)
+		log.Printf("Error creating chunk file: %v", err)
 	}
 	defer file.Close()
 
 	encoder := wav.NewEncoder(file, SAMPLE_RATE, 16, 1, 1)
-	if err := encoder.Write(chunck); err != nil {
-		log.Printf("Error writing chunck file: %v", err)
+	if err := encoder.Write(chunk); err != nil {
+		log.Printf("Error writing chunk file: %v", err)
 	}
 	if err := encoder.Close(); err != nil {
-		log.Printf("Error closing chunck file: %v", err)
+		log.Printf("Error closing chunk file: %v", err)
 	}
 
-	publishChunckToRabbitMQ(&AudioChunk{VideoID: videoId, ChunkPath: filename, ChunkID: chunkId})
+	publishChunkToRabbitMQ(&AudioChunk{
+		VideoID:    videoId,
+		ChunkPath:  filename,
+		ChunkID:    chunkId,
+		TotalChunk: totalChunk,
+	})
 }
 
 func calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
@@ -174,11 +180,12 @@ func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int
 	return int(maxEnergy * 0.1)
 }
 
-func publishChunckToRabbitMQ(chunk *AudioChunk) {
+func publishChunkToRabbitMQ(chunk *AudioChunk) error {
 
 	msg, err := json.Marshal(chunk)
 	if err != nil {
-		log.Printf("Error marshalling chunck: %v", err)
+		log.Printf("Error marshalling chunk: %v", err)
+		return err
 	}
-	rabbitmq.Publisher(string(msg), os.Getenv("audio_chunk_queue"))
+	return rabbitmq.Publisher(string(msg), os.Getenv("audio_chunk_queue"))
 }

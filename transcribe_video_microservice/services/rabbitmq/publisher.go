@@ -7,11 +7,12 @@ import (
 	"github.com/streadway/amqp"
 )
 
-func Publisher(message string, queueName string) {
+func Publisher(message string, queueName string) error {
 	// Connect to RabbitMQ
 	conn, err := amqp.Dial(os.Getenv("RABBITMQ_URL"))
 	if err != nil {
 		log.Fatalf("Failed to connect to RabbitMQ: %v", err)
+		return err
 	}
 	defer conn.Close()
 
@@ -19,6 +20,7 @@ func Publisher(message string, queueName string) {
 	ch, err := conn.Channel()
 	if err != nil {
 		log.Fatalf("Failed to open a channel: %v", err)
+		return err
 	}
 	defer ch.Close()
 
@@ -33,6 +35,7 @@ func Publisher(message string, queueName string) {
 	)
 	if err != nil {
 		log.Fatalf("Failed to declare a queue: %v", err)
+		return err
 	}
 
 	err = ch.Publish(
@@ -46,5 +49,7 @@ func Publisher(message string, queueName string) {
 		})
 	if err != nil {
 		log.Fatalf("Failed to publish a message: %v", err)
+		return err
 	}
+	return nil
 }

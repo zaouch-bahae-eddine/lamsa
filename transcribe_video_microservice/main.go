@@ -24,6 +24,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error loading audio data: %v", err)
 	}
-	audio.ChunckAudio(audioData, 20)
+	audio.ChunkAudio(audioData, 20)
 	wit.TranscribeAudios()
 }
