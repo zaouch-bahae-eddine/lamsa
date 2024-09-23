@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+	"transcribe_video_microservice/db/model"
+	"transcribe_video_microservice/db/repository"
 	"transcribe_video_microservice/services/audio"
 	"transcribe_video_microservice/services/rabbitmq"
 )
@@ -18,6 +20,14 @@ const (
 	BASE_DELAY  = 1 * time.Second
 	API_URL     = "https://api.wit.ai/dictation?v=20240304"
 )
+
+type WitManager struct {
+	repo repository.TranscriptionRepo
+}
+
+func NewWit(repo repository.TranscriptionRepo) *WitManager {
+	return &WitManager{repo: repo}
+}
 
 func TranscribeAudios() error {
 	err := rabbitmq.ListenToQueue(sendDictationRequest, os.Getenv("audio_chunk_queue"), 3, 10)
@@ -29,6 +39,7 @@ func TranscribeAudios() error {
 	return nil
 }
 
+// process queue msg
 func sendDictationRequest(msg []byte) error {
 	var audioChunk audio.AudioChunk
 	err := json.Unmarshal([]byte(msg), &audioChunk)
@@ -66,7 +77,7 @@ func sendDictationRequest(msg []byte) error {
 	return nil
 }
 
-func sendRequest(apiURL string, fileContent []byte) error {
+func (w *WitManager) sendRequest(apiURL string, fileContent []byte, audioChunk audio.AudioChunk) error {
 	req, err := http.NewRequest("POST", apiURL, bytes.NewReader(fileContent))
 	if err != nil {
 		return fmt.Errorf("error creating request: %w", err)
@@ -86,9 +97,16 @@ func sendRequest(apiURL string, fileContent []byte) error {
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		log.Println("Error reading response body:", err)
-	} else {
-		log.Println("Response Body:", string(responseBody))
+		return err
 	}
+
+	w.repo.Create(&model.Transcription{
+		VideoID:    audioChunk.VideoID,
+		ChunkID:    audioChunk.ChunkID,
+		Transcript: string(responseBody),
+		Lang:       "en",
+	})
+
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 	}

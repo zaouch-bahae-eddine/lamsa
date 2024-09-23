@@ -72,13 +72,13 @@ services:
       - db-data:/var/lib/postgresql/data
 
   rabbitmq:
-    image: rabbitmq:latest
+    image: rabbitmq:management
     environment:
       - RABBITMQ_DEFAULT_USER=admin
       - RABBITMQ_DEFAULT_PASS=password
     ports:
-      - "5672:5672"  # RabbitMQ port
-      - "15672:15672"  # RabbitMQ management port
+      - "5672:5672"  # AMQP port
+      - "15672:15672"  # Management interface port
     healthcheck:
       test: ["CMD", "rabbitmqctl", "status"]
       interval: 30s

@@ -8,7 +8,6 @@ import (
 	"math"
 	"os"
 	"os/exec"
-	"time"
 	"transcribe_video_microservice/services/rabbitmq"
 
 	"github.com/go-audio/audio"
@@ -21,7 +20,8 @@ const WHITE_NOISE_DURATION = 0.25 // 250ms
 const SAMPLE_RATE = 44100
 
 type AudioChunk struct {
-	UserID    int
+	VideoID   int
+	ChunkID   int
 	ChunkPath string
 }
 
@@ -72,7 +72,7 @@ func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 	return pcmBuffer, nil
 }
 
-func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
+func ChunckAudio(buf *audio.IntBuffer, videoId int, chunckDuration float64) {
 	silenceThreshold := calculateThresholdSilence(buf, SAMPLE_RATE)
 	silenceDuration := 0.25
 	white := whiteNoise()
@@ -82,7 +82,7 @@ func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 
 	currentChunck := &audio.IntBuffer{}
 	silenceChunck := &audio.IntBuffer{}
-
+	chunkId := 0
 	for i := 0; i < len(buf.Data); i++ {
 		if len(currentChunck.Data) < samplesPerChunck {
 			currentChunck.Data = append(currentChunck.Data, buf.Data[i])
@@ -94,7 +94,8 @@ func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 			if len(silenceChunck.Data) >= samplesPerSilence {
 				currentChunck.Data = append(white, currentChunck.Data...)
 				currentChunck.Data = append(currentChunck.Data, white...)
-				saveChunck(currentChunck)
+				chunkId++
+				saveChunck(currentChunck, videoId, chunkId)
 				currentChunck = &audio.IntBuffer{}
 				silenceChunck = &audio.IntBuffer{}
 			}
@@ -109,9 +110,10 @@ func ChunckAudio(buf *audio.IntBuffer, chunckDuration float64) {
 
 	// Add the final chunck if it exists
 	if len(currentChunck.Data) > SAMPLE_RATE {
+		chunkId++
 		currentChunck.Data = append(white, currentChunck.Data...)
 		currentChunck.Data = append(currentChunck.Data, white...)
-		saveChunck(currentChunck)
+		saveChunck(currentChunck, videoId, chunkId)
 	}
 }
 
@@ -121,9 +123,9 @@ func isSilent(sample int, silenceThreshold int) bool {
 
 // Save chunck to disk
 // AND publish chunck to RabbitMQ
-func saveChunck(chunck *audio.IntBuffer) {
+func saveChunck(chunck *audio.IntBuffer, videoId int, chunkId int) {
 	// TODO: update chunck filename
-	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunck-%d.wav", time.Now().UnixNano())
+	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunck-%d.wav", chunkId)
 
 	chunck.Format = &audio.Format{
 		NumChannels: 1,
@@ -135,7 +137,7 @@ func saveChunck(chunck *audio.IntBuffer) {
 	}
 	defer file.Close()
 
-	encoder := wav.NewEncoder(file, 44100, 16, 1, 1)
+	encoder := wav.NewEncoder(file, SAMPLE_RATE, 16, 1, 1)
 	if err := encoder.Write(chunck); err != nil {
 		log.Printf("Error writing chunck file: %v", err)
 	}
@@ -143,7 +145,7 @@ func saveChunck(chunck *audio.IntBuffer) {
 		log.Printf("Error closing chunck file: %v", err)
 	}
 
-	publishChunckToRabbitMQ(&AudioChunk{UserID: 1, ChunkPath: filename})
+	publishChunckToRabbitMQ(&AudioChunk{VideoID: videoId, ChunkPath: filename, ChunkID: chunkId})
 }
 
 func calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
