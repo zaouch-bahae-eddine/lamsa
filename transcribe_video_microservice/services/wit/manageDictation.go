@@ -22,23 +22,27 @@ const (
 	API_URL     = "https://api.wit.ai/dictation?v=20240304"
 )
 
-type WitManager struct {
+type WitManager interface {
+	TranscribeAudios() error
+}
+
+type witManager struct {
 	repo             repository.TranscriptionRepo
 	chunkCount       map[int]int
 	mutex            sync.Mutex
 	completedVideoID chan string
 }
 
-func NewWit(repo repository.TranscriptionRepo) *WitManager {
-	return &WitManager{
+func NewWit(repo repository.TranscriptionRepo) WitManager {
+	return &witManager{
 		repo:             repo,
 		chunkCount:       make(map[int]int),
 		completedVideoID: make(chan string),
 	}
 }
 
-func TranscribeAudios() error {
-	err := rabbitmq.ListenToQueue(sendDictationRequest, os.Getenv("audio_chunk_queue"), 3, 10)
+func (w *witManager) TranscribeAudios() error {
+	err := rabbitmq.ListenToQueue(w.sendDictationRequest, os.Getenv("audio_chunk_queue"), 3, 10)
 	if err != nil {
 		log.Println("ERROR FROM LISTEN TO QUEUE", err)
 		return err
@@ -48,7 +52,7 @@ func TranscribeAudios() error {
 }
 
 // process queue msg
-func sendDictationRequest(msg []byte) error {
+func (w *witManager) sendDictationRequest(msg []byte) error {
 	var audioChunk audio.AudioChunk
 	err := json.Unmarshal([]byte(msg), &audioChunk)
 	if err != nil {
@@ -68,7 +72,7 @@ func sendDictationRequest(msg []byte) error {
 	}
 
 	for attempt := 0; attempt < MAX_RETRIES; attempt++ {
-		err := sendRequest(API_URL, fileContent, audioChunk)
+		err := w.sendRequest(fileContent, audioChunk)
 		if err == nil {
 			log.Println("File uploaded successfully")
 			return nil
@@ -85,15 +89,16 @@ func sendDictationRequest(msg []byte) error {
 	return nil
 }
 
-func (w *WitManager) sendRequest(apiURL string, fileContent []byte, audioChunk audio.AudioChunk) error {
-	req, err := http.NewRequest("POST", apiURL, bytes.NewReader(fileContent))
+func (w *witManager) sendRequest(fileContent []byte, audioChunk audio.AudioChunk) error {
+	req, err := http.NewRequest("POST", API_URL, bytes.NewReader(fileContent))
 	if err != nil {
 		return fmt.Errorf("error creating request: %w", err)
 	}
 
 	req.Header = http.Header{
-		"Authorization": {"Bearer 2FCBH5UFRJJG3BGWPQK5PKLGSAOC6QKW"},
-		"Content-Type":  {"audio/wav"},
+		"Authorization":     {"Bearer 2FCBH5UFRJJG3BGWPQK5PKLGSAOC6QKW"},
+		"Content-Type":      {"audio/wav"},
+		"Transfer-Encoding": {"chunked"},
 	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
@@ -113,12 +118,30 @@ func (w *WitManager) sendRequest(apiURL string, fileContent []byte, audioChunk a
 		return err
 	}
 
+	// Parse multiple JSON objects
+	var jsonObjects []json.RawMessage
+	decoder := json.NewDecoder(bytes.NewReader(responseBody))
+	for decoder.More() {
+		var obj json.RawMessage
+		if err := decoder.Decode(&obj); err != nil {
+			return fmt.Errorf("error parsing JSON object: %w", err)
+		}
+		jsonObjects = append(jsonObjects, obj)
+	}
+
+	// Convert the array of objects to JSON
+	jsonArray, err := json.Marshal(jsonObjects)
+	if err != nil {
+		return fmt.Errorf("error converting objects to JSON array: %w", err)
+	}
+
 	err = w.repo.Create(&model.Transcription{
 		VideoID:    audioChunk.VideoID,
 		ChunkID:    audioChunk.ChunkID,
-		Transcript: string(responseBody),
+		Transcript: jsonArray,
 		Lang:       "en",
 	})
+
 	if err != nil {
 		log.Println("Error saving transcription:", err)
 		return err

@@ -2,7 +2,10 @@ package main
 
 import (
 	"log"
+	"os"
 	"transcribe_video_microservice/config"
+	"transcribe_video_microservice/db"
+	"transcribe_video_microservice/db/repository"
 	"transcribe_video_microservice/services/audio"
 	"transcribe_video_microservice/services/wit"
 )
@@ -19,11 +22,21 @@ func main() {
 	// 	log.Fatalf("Error extracting audio: %v", err)
 	// }
 
-	// Load audio data
+	// Load audio data and chunk it
 	audioData, err := audio.LoadAudioDataFromLocal(outputAudio)
 	if err != nil {
 		log.Fatalf("Error loading audio data: %v", err)
 	}
-	audio.ChunkAudio(audioData, 20)
-	wit.TranscribeAudios()
+	videoID := 1
+	audio.ChunkAudio(audioData, videoID, 20)
+
+	//db connection
+	db, err := db.NewPostgresDB(os.Getenv("psqlInfo"))
+	if err != nil {
+		log.Fatalf("Error connecting to DB: %v", err)
+	}
+
+	repo := repository.NewTranscriptionRepo(db)
+	witManager := wit.NewWit(repo)
+	witManager.TranscribeAudios()
 }

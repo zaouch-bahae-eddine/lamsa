@@ -1,9 +1,11 @@
 package model
 
+import "encoding/json"
+
 type Transcription struct {
-	ID         int    `json:"id"`
-	VideoID    int    `json:"video_id"`
-	ChunkID    int    `json:"chunk_id"`
-	Transcript string `json:"transcript"`
-	Lang       string `json:"lang"`
+	ID         int
+	VideoID    int
+	ChunkID    int
+	Transcript json.RawMessage
+	Lang       string
 }

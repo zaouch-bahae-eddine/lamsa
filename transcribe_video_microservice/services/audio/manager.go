@@ -73,6 +73,8 @@ func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 	return pcmBuffer, nil
 }
 
+// chunk audio on silent moment, add white noise in start and end
+// call save method for each chunk
 func ChunkAudio(buf *audio.IntBuffer, videoId int, chunkDuration float64) {
 	silenceThreshold := calculateThresholdSilence(buf, SAMPLE_RATE)
 	silenceDuration := 0.25

@@ -20,7 +20,7 @@ func NewTranscriptionRepo(db *sql.DB) TranscriptionRepo {
 // Create implements TranscriptionRepo.
 func (t *transcriptionRepo) Create(transcription *model.Transcription) error {
 	query := `INSERT INTO transcriptions (video_id,chunk_id, transcript, lang) VALUES ($1, $2, $3, $4)`
-	_, err := t.db.Exec(query, transcription.VideoID, transcription.CunkID, transcription.Transcript, transcription.Lang)
+	_, err := t.db.Exec(query, transcription.VideoID, transcription.ChunkID, transcription.Transcript, transcription.Lang)
 	if err != nil {
 		return err
 	}
