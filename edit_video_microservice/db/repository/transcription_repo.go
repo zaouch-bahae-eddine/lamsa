@@ -7,6 +7,7 @@ import (
 
 type TranscriptionRepo interface {
 	Create(transcription *model.Transcription) error
+	GetTranscriptions(videoID int) ([]model.Transcription, error)
 }
 
 type transcriptionRepo struct {
@@ -29,7 +30,7 @@ func (t *transcriptionRepo) Create(transcription *model.Transcription) error {
 
 // Get all transcriptions for a video
 func (t *transcriptionRepo) GetTranscriptions(videoID int) ([]model.Transcription, error) {
-	query := `SELECT * FROM transcriptions WHERE video_id = $1`
+	query := `SELECT id, video_id, chunk_id, transcript, lang FROM transcriptions WHERE video_id = $1`
 	rows, err := t.db.Query(query, videoID)
 	if err != nil {
 		return nil, err
@@ -37,7 +38,7 @@ func (t *transcriptionRepo) GetTranscriptions(videoID int) ([]model.Transcriptio
 	defer rows.Close()
 
 	var transcriptions []model.Transcription
-
+	var transcriptMap map[string]interface{}
 	for rows.Next() {
 		var tr model.Transcription
 		err := rows.Scan(&tr.ID, &tr.VideoID, &tr.ChunkID, &tr.Transcript, &tr.Lang)
