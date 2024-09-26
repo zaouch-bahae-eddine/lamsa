@@ -16,9 +16,10 @@ func main() {
 	}
 	repo := repository.NewTranscriptionRepo(db)
 
-	data, err := repo.GetTranscriptions(1)
+	_, err = repo.GetTranscriptions(1)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("Data: %v", data)
+	// repo.PrintTokens(data)
+
 }
