@@ -1,20 +1,22 @@
-package main
+package animation
 
 import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
+	"os"
 
+	"edit_video_microservice/service/textSegmentation"
+
+	"github.com/abdullahdiaa/garabic"
 	"gocv.io/x/gocv"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
 )
 
-type SimpleSegment struct {
-	StartTime int
-	EndTime   int
-	Text      string
-}
-
-func addSubtitlesToVideo(inputVideo, outputVideo string, segments []SimpleSegment) error {
+func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmentation.SimpleSegment, fontPath string) error {
 	// Open the video file
 	video, err := gocv.VideoCaptureFile(inputVideo)
 	if err != nil {
@@ -33,6 +35,26 @@ func addSubtitlesToVideo(inputVideo, outputVideo string, segments []SimpleSegmen
 		return fmt.Errorf("error creating video writer: %v", err)
 	}
 	defer writer.Close()
+
+	// Load the font
+	fontData, err := os.ReadFile(fontPath)
+	if err != nil {
+		return fmt.Errorf("error reading font file: %v", err)
+	}
+
+	f, err := opentype.Parse(fontData)
+	if err != nil {
+		return fmt.Errorf("error parsing font: %v", err)
+	}
+
+	face, err := opentype.NewFace(f, &opentype.FaceOptions{
+		Size:    24,
+		DPI:     72,
+		Hinting: font.HintingNone,
+	})
+	if err != nil {
+		return fmt.Errorf("error creating font face: %v", err)
+	}
 
 	frame := gocv.NewMat()
 	defer frame.Close()
@@ -54,7 +76,7 @@ func addSubtitlesToVideo(inputVideo, outputVideo string, segments []SimpleSegmen
 		var currentSubtitle string
 		for _, segment := range segments {
 			if float64(segment.StartTime) <= currentTime && currentTime < float64(segment.EndTime) {
-				currentSubtitle = segment.Text
+				currentSubtitle = garabic.Shape(garabic.Normalize(segment.Text))
 				break
 			}
 		}
@@ -66,8 +88,22 @@ func addSubtitlesToVideo(inputVideo, outputVideo string, segments []SimpleSegmen
 			// Create a semi-transparent black rectangle
 			gocv.Rectangle(&overlay, image.Rect(0, height-60, width, height), color.RGBA{0, 0, 0, 180}, -1)
 
-			// Add the text
-			gocv.PutText(&overlay, currentSubtitle, image.Pt(10, height-20), gocv.FontHersheySimplex, 0.7, color.RGBA{255, 255, 255, 255}, 2)
+			// Convert gocv.Mat to image.Image
+			img, _ := overlay.ToImage()
+			rgba := image.NewRGBA(img.Bounds())
+			draw.Draw(rgba, rgba.Bounds(), img, image.Point{}, draw.Src)
+
+			// Add the text using the custom font
+			d := &font.Drawer{
+				Dst:  rgba,
+				Src:  image.NewUniform(color.RGBA{255, 255, 255, 255}),
+				Face: face,
+				Dot:  fixed.Point26_6{X: fixed.Int26_6(10 * 64), Y: fixed.Int26_6((height - 20) * 64)},
+			}
+			d.DrawString(currentSubtitle)
+
+			// Convert back to gocv.Mat
+			overlay, _ = gocv.ImageToMatRGB(rgba)
 
 			// Blend the overlay with the original frame
 			gocv.AddWeighted(overlay, 0.6, frame, 0.4, 0.0, &frame)
@@ -82,22 +118,4 @@ func addSubtitlesToVideo(inputVideo, outputVideo string, segments []SimpleSegmen
 	}
 
 	return nil
-}
-
-func main() {
-	inputVideo := "input_video.mp4"
-	outputVideo := "output_video_with_subtitles.mp4"
-
-	segments := []SimpleSegment{
-		{StartTime: 0, EndTime: 3000, Text: "Hello, this is the first subtitle."},
-		{StartTime: 3000, EndTime: 6000, Text: "This is the second subtitle."},
-		{StartTime: 6000, EndTime: 9000, Text: "And this is the third subtitle."},
-	}
-
-	if err := addSubtitlesToVideo(inputVideo, outputVideo, segments); err != nil {
-		fmt.Printf("Error adding subtitles to video: %v\n", err)
-		return
-	}
-
-	fmt.Println("Video processing completed successfully.")
 }
