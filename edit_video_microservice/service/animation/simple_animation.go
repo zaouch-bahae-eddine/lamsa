@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"log"
 	"os"
 	"strings"
 
@@ -128,13 +129,16 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 
 			spacebetweenLines := 6
 			for i, line := range wrapedSubtitles {
-				recWidth := textOptions.Frame.BottomRight.X - textOptions.Frame.TopLeft.X
-				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + recWidth-int(line.Width)-10)*64)
-				d.Dot.Y +=  fixed.Int26_6((height - textOptions.Frame.TopLeft.Y + 10 + ((face.Metrics().Height + spacebetweenLines) * i)) * 64)} 
-
+				recWidth := width - textOptions.Frame.BottomRight.X - textOptions.Frame.TopLeft.X
+				recHeight := textOptions.Frame.TopLeft.Y - textOptions.Frame.BottomRight.Y
+				log.Printf("recWidth: %d, recHeight: %d", recWidth, recHeight)
+				log.Printf("lineWidth: %d, lineHeight: %d", int(line.Width), int(GetLineHeight(face)))
+				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + recWidth - int(line.Width) - 10) * -64)
+				d.Dot.Y = fixed.Int26_6((-height + textOptions.Frame.TopLeft.Y + 10 + ((int(GetLineHeight(face)) + spacebetweenLines) * i)) * -64)
+				log.Print(d.Dot.X, d.Dot.Y, line.Text)
 				d.DrawString(line.Text)
 			}
-
+			// log.Printf("Height: %d, Width: %d", height, width)
 			// Convert back to gocv.Mat
 			overlay, _ = gocv.ImageToMatRGB(rgba)
 
@@ -155,7 +159,7 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 
 type sentence struct {
 	Text  string
-	Width fixed.Int26_6
+	Width float64
 }
 
 func wrapText(text string, face font.Face, maxWidth int) []sentence {
@@ -168,13 +172,13 @@ func wrapText(text string, face font.Face, maxWidth int) []sentence {
 	currentLine := words[0]
 
 	for _, word := range words[1:] {
-		width := font.MeasureString(face, currentLine+" "+word)
-		if width.Ceil() <= maxWidth {
+		width := measureTextWidth(face, currentLine+" "+word)
+		if width <= float64(maxWidth) {
 			currentLine += " " + word
 		} else {
 			lines = append(lines, sentence{
 				Text:  currentLine,
-				Width: font.MeasureString(face, currentLine),
+				Width: measureTextWidth(face, currentLine),
 			})
 			currentLine = word
 		}
@@ -182,7 +186,26 @@ func wrapText(text string, face font.Face, maxWidth int) []sentence {
 
 	lines = append(lines, sentence{
 		Text:  currentLine,
-		Width: font.MeasureString(face, currentLine),
+		Width: measureTextWidth(face, currentLine),
 	})
 	return lines
+}
+
+func measureTextWidth(face font.Face, text string) float64 {
+	width := font.MeasureString(face, text)
+
+	// Convert fixed.Int26_6 to float64 (pixels)
+	pixelWidth := float64(width) / 64
+
+	return pixelWidth
+}
+
+func GetLineHeight(face font.Face) float64 {
+	metrics := face.Metrics()
+	return FixedToPixels(metrics.Height)
+}
+
+// FixedToPixels converts fixed.Int26_6 to pixels
+func FixedToPixels(fixedPoint fixed.Int26_6) float64 {
+	return float64(fixedPoint) / 64
 }

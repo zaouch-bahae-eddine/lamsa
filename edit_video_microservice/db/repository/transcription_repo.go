@@ -42,7 +42,7 @@ func (t *transcriptionRepo) GetTranscriptions(videoID int) ([]textSegmentation.S
 	}
 	defer rows.Close()
 
-	var transcriptions []model.Transcription
+	// var transcriptions []model.Transcription
 	var data []textSegmentation.SimpleSegment
 	endTime := 0
 	for rows.Next() {
@@ -58,8 +58,8 @@ func (t *transcriptionRepo) GetTranscriptions(videoID int) ([]textSegmentation.S
 			return nil, err
 		}
 
-		data = append(data, textSegmentation.ProcessSegments(tr.Transcript, textSegmentation.SimpleSegment{}, &endTime)...)
-		transcriptions = append(transcriptions, tr)
+		data = append(data, textSegmentation.ProcessSegments(tr.Transcript, &endTime)...)
+		// transcriptions = append(transcriptions, tr)
 	}
 	log.Println("Transcription: ", data)
 

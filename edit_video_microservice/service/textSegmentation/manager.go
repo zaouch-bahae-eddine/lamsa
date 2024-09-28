@@ -7,7 +7,7 @@ import (
 )
 
 type Segment interface {
-	ProcessSegment(data model.TranscriptionData, endTime *int) []Segment
+	ProcessSegment(data model.TranscriptionData, endTime *int) []SimpleSegment
 }
 
 type SimpleSegment struct {
@@ -18,20 +18,24 @@ type SimpleSegment struct {
 
 type FeedSegment struct{}
 
-func (s SimpleSegment) ProcessSegment(data model.TranscriptionData, endTime *int) []Segment {
+func (s SimpleSegment) ProcessSegment(data model.TranscriptionData, endTime *int) []SimpleSegment {
 	if !data.IsFinal {
 		return nil
 	}
 
-	var segments []Segment
+	var segments []SimpleSegment
 	sentences := strings.Split(data.Text, ".")
+	sentencesLen := len(sentences)
 	nextStartIndex := 0
 	for _, sentence := range sentences {
 		if sentence == "" {
 			continue
 		}
 		words := strings.Split(sentence, " ")
-		lastWord := words[len(words)-1] + "."
+		lastWord := words[len(words)-1]
+		if sentencesLen > 1 || (sentencesLen == 1 && data.Text != sentence) {
+			lastWord += "."
+		}
 		for index, token := range data.Speech.Tokens[nextStartIndex:] {
 			if token.Token == lastWord {
 				end := *endTime + token.End
@@ -53,11 +57,11 @@ func (f FeedSegment) ProcessSegment(data model.TranscriptionData, endTime *int) 
 	return []Segment{}
 }
 
-func ProcessSegments(transcriptData []model.TranscriptionData, segmentType Segment, endTime *int) []Segment {
-	var segments []Segment
+func ProcessSegments(transcriptData []model.TranscriptionData, endTime *int) []SimpleSegment {
+	var segments []SimpleSegment
 
 	for _, data := range transcriptData {
-		if segment := segmentType.ProcessSegment(data, endTime); segment != nil {
+		if segment := (SimpleSegment{}).ProcessSegment(data, endTime); segment != nil {
 			segments = append(segments, segment...)
 		}
 	}
