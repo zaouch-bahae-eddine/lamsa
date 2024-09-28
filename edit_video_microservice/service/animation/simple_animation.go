@@ -80,7 +80,7 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	defer overlay.Close()
 
 	frameCount := 0
-
+	currentSegmentIndex := 0
 	for {
 		if ok := video.Read(&frame); !ok {
 			break
@@ -91,15 +91,19 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 
 		// Find the current subtitle
 		var currentSubtitle string
-		for _, segment := range segments {
+		for segmentIndex, segment := range segments[currentSegmentIndex:] {
 			if float64(segment.StartTime) <= currentTime && currentTime < float64(segment.EndTime) {
 				currentSubtitle = garabic.Shape(segment.Text)
+				currentSegmentIndex = segmentIndex
 				break
 			}
 		}
 
 		// Add subtitle to the frame
 		if currentSubtitle != "" {
+			// Wrap the text
+			wrapedSubtitles := wrapText(currentSubtitle, face, width-textOptions.Frame.TopLeft.X-textOptions.Frame.BottomRight.X-20)
+
 			frame.CopyTo(&overlay)
 
 			// Create frame rectangle
@@ -117,7 +121,7 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 				Face: face,
 				Dot:  fixed.Point26_6{X: fixed.Int26_6((textOptions.Frame.TopLeft.X + 10) * 64), Y: fixed.Int26_6((height - textOptions.Frame.BottomRight.Y - 10) * 64)},
 			}
-			wrapedSubtitles := wrapText(currentSubtitle, face, width-textOptions.Frame.TopLeft.X-textOptions.Frame.BottomRight.X-20)
+
 			for _, line := range wrapedSubtitles {
 				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + 10) * 64)
 				d.DrawString(line)
@@ -143,13 +147,18 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	return nil
 }
 
-func wrapText(text string, face font.Face, maxWidth int) []string {
+type sentence struct {
+	text  string
+	width fixed.Int26_6
+}
+
+func wrapText(text string, face font.Face, maxWidth int) []sentence {
 	words := strings.Fields(text)
 	if len(words) == 0 {
 		return nil
 	}
 
-	lines := []string{}
+	lines := []sentence{}
 	currentLine := words[0]
 
 	for _, word := range words[1:] {
@@ -157,11 +166,17 @@ func wrapText(text string, face font.Face, maxWidth int) []string {
 		if width.Ceil() <= maxWidth {
 			currentLine += " " + word
 		} else {
-			lines = append(lines, currentLine)
+			lines = append(lines, sentence{
+				text:  currentLine,
+				width: font.MeasureString(face, currentLine),
+			})
 			currentLine = word
 		}
 	}
 
-	lines = append(lines, currentLine)
+	lines = append(lines, sentence{
+		text:  currentLine,
+		width: font.MeasureString(face, currentLine),
+	})
 	return lines
 }
