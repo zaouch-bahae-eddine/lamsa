@@ -107,7 +107,12 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 			frame.CopyTo(&overlay)
 
 			// Create frame rectangle
-			gocv.Rectangle(&overlay, image.Rect(textOptions.Frame.TopLeft.X, height-textOptions.Frame.TopLeft.Y, width-textOptions.Frame.BottomRight.X, height-textOptions.Frame.BottomRight.Y), textOptions.Frame.Color, -1)
+			gocv.Rectangle(&overlay, image.Rect(
+				textOptions.Frame.TopLeft.X,
+				height-textOptions.Frame.TopLeft.Y*len(wrapedSubtitles),
+				width-textOptions.Frame.BottomRight.X,
+				height-textOptions.Frame.BottomRight.Y,
+			), textOptions.Frame.Color, -1)
 
 			// Convert gocv.Mat to image.Image
 			img, _ := overlay.ToImage()
@@ -119,15 +124,16 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 				Dst:  rgba,
 				Src:  image.NewUniform(textOptions.Font.Color),
 				Face: face,
-				Dot:  fixed.Point26_6{X: fixed.Int26_6((textOptions.Frame.TopLeft.X + 10) * 64), Y: fixed.Int26_6((height - textOptions.Frame.BottomRight.Y - 10) * 64)},
 			}
 
-			for _, line := range wrapedSubtitles {
-				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + 10) * 64)
-				d.DrawString(line)
-				d.Dot.Y += face.Metrics().Height
+			spacebetweenLines := 6
+			for i, line := range wrapedSubtitles {
+				recWidth := textOptions.Frame.BottomRight.X - textOptions.Frame.TopLeft.X
+				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + recWidth-int(line.Width)-10)*64)
+				d.Dot.Y +=  fixed.Int26_6((height - textOptions.Frame.TopLeft.Y + 10 + ((face.Metrics().Height + spacebetweenLines) * i)) * 64)} 
+
+				d.DrawString(line.Text)
 			}
-			d.DrawString(currentSubtitle)
 
 			// Convert back to gocv.Mat
 			overlay, _ = gocv.ImageToMatRGB(rgba)
@@ -148,8 +154,8 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 }
 
 type sentence struct {
-	text  string
-	width fixed.Int26_6
+	Text  string
+	Width fixed.Int26_6
 }
 
 func wrapText(text string, face font.Face, maxWidth int) []sentence {
@@ -167,16 +173,16 @@ func wrapText(text string, face font.Face, maxWidth int) []sentence {
 			currentLine += " " + word
 		} else {
 			lines = append(lines, sentence{
-				text:  currentLine,
-				width: font.MeasureString(face, currentLine),
+				Text:  currentLine,
+				Width: font.MeasureString(face, currentLine),
 			})
 			currentLine = word
 		}
 	}
 
 	lines = append(lines, sentence{
-		text:  currentLine,
-		width: font.MeasureString(face, currentLine),
+		Text:  currentLine,
+		Width: font.MeasureString(face, currentLine),
 	})
 	return lines
 }
