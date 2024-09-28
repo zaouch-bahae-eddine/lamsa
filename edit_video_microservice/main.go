@@ -4,6 +4,8 @@ import (
 	"edit_video_microservice/db"
 	"edit_video_microservice/db/repository"
 	"edit_video_microservice/service/animation"
+	"image"
+	"image/color"
 	"log"
 )
 
@@ -20,7 +22,18 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", data, "./fonts/AR/El_Messiri/ElMessiri-Regular.ttf"); err != nil {
+	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", data, animation.TextOptions{
+		Frame: animation.Rectangle{
+			TopLeft:     image.Point{X: 0, Y: 30},
+			BottomRight: image.Point{X: 0, Y: 0},
+			Color:       color.RGBA{R: 168, G: 43, B: 222, A: 255},
+		},
+		Font: animation.FontOptions{
+			Size:   14,
+			Color:  color.RGBA{R: 255, G: 255, B: 255, A: 255},
+			Family: "AR/Amiri/Amiri-Bold.ttf",
+		},
+	}); err != nil {
 		log.Printf("Error adding subtitles to video: %v\n", err)
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/draw"
 	"os"
+	"strings"
 
 	"edit_video_microservice/service/textSegmentation"
 
@@ -16,7 +17,23 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmentation.SimpleSegment, fontPath string) error {
+type Rectangle struct {
+	TopLeft     image.Point
+	BottomRight image.Point
+	Color       color.RGBA
+}
+type FontOptions struct {
+	Size   float64
+	Color  color.RGBA
+	Family string
+}
+
+type TextOptions struct {
+	Frame Rectangle
+	Font  FontOptions
+}
+
+func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmentation.SimpleSegment, textOptions TextOptions) error {
 	// Open the video file
 	video, err := gocv.VideoCaptureFile(inputVideo)
 	if err != nil {
@@ -37,18 +54,18 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	defer writer.Close()
 
 	// Load the font
-	fontData, err := os.ReadFile(fontPath)
+	fontData, err := os.ReadFile(fmt.Sprintf("./fonts/%s", textOptions.Font.Family))
 	if err != nil {
 		return fmt.Errorf("error reading font file: %v", err)
 	}
 
-	f, err := opentype.Parse(fontData)
+	ttf, err := opentype.Parse(fontData)
 	if err != nil {
 		return fmt.Errorf("error parsing font: %v", err)
 	}
 
-	face, err := opentype.NewFace(f, &opentype.FaceOptions{
-		Size:    24,
+	face, err := opentype.NewFace(ttf, &opentype.FaceOptions{
+		Size:    textOptions.Font.Size,
 		DPI:     72,
 		Hinting: font.HintingNone,
 	})
@@ -76,7 +93,7 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 		var currentSubtitle string
 		for _, segment := range segments {
 			if float64(segment.StartTime) <= currentTime && currentTime < float64(segment.EndTime) {
-				currentSubtitle = garabic.Shape(garabic.Normalize(segment.Text))
+				currentSubtitle = garabic.Shape(segment.Text)
 				break
 			}
 		}
@@ -85,8 +102,8 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 		if currentSubtitle != "" {
 			frame.CopyTo(&overlay)
 
-			// Create a semi-transparent black rectangle
-			gocv.Rectangle(&overlay, image.Rect(0, height-60, width, height), color.RGBA{0, 0, 0, 180}, -1)
+			// Create frame rectangle
+			gocv.Rectangle(&overlay, image.Rect(textOptions.Frame.TopLeft.X, height-textOptions.Frame.TopLeft.Y, width-textOptions.Frame.BottomRight.X, height-textOptions.Frame.BottomRight.Y), textOptions.Frame.Color, -1)
 
 			// Convert gocv.Mat to image.Image
 			img, _ := overlay.ToImage()
@@ -96,9 +113,15 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 			// Add the text using the custom font
 			d := &font.Drawer{
 				Dst:  rgba,
-				Src:  image.NewUniform(color.RGBA{255, 255, 255, 255}),
+				Src:  image.NewUniform(textOptions.Font.Color),
 				Face: face,
-				Dot:  fixed.Point26_6{X: fixed.Int26_6(10 * 64), Y: fixed.Int26_6((height - 20) * 64)},
+				Dot:  fixed.Point26_6{X: fixed.Int26_6((textOptions.Frame.TopLeft.X + 10) * 64), Y: fixed.Int26_6((height - textOptions.Frame.BottomRight.Y - 10) * 64)},
+			}
+			wrapedSubtitles := wrapText(currentSubtitle, face, width-textOptions.Frame.TopLeft.X-textOptions.Frame.BottomRight.X-20)
+			for _, line := range wrapedSubtitles {
+				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + 10) * 64)
+				d.DrawString(line)
+				d.Dot.Y += face.Metrics().Height
 			}
 			d.DrawString(currentSubtitle)
 
@@ -106,7 +129,7 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 			overlay, _ = gocv.ImageToMatRGB(rgba)
 
 			// Blend the overlay with the original frame
-			gocv.AddWeighted(overlay, 0.6, frame, 0.4, 0.0, &frame)
+			gocv.AddWeighted(overlay, 1, frame, 0, 0.0, &frame)
 		}
 
 		// Write the frame
@@ -118,4 +141,27 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	}
 
 	return nil
+}
+
+func wrapText(text string, face font.Face, maxWidth int) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return nil
+	}
+
+	lines := []string{}
+	currentLine := words[0]
+
+	for _, word := range words[1:] {
+		width := font.MeasureString(face, currentLine+" "+word)
+		if width.Ceil() <= maxWidth {
+			currentLine += " " + word
+		} else {
+			lines = append(lines, currentLine)
+			currentLine = word
+		}
+	}
+
+	lines = append(lines, currentLine)
+	return lines
 }
