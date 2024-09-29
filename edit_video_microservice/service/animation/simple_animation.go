@@ -5,8 +5,10 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"log"
 	"os"
 	"strings"
+	"unicode"
 
 	"edit_video_microservice/service/textSegmentation"
 
@@ -67,7 +69,7 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	face, err := opentype.NewFace(ttf, &opentype.FaceOptions{
 		Size:    textOptions.Font.Size,
 		DPI:     72,
-		Hinting: font.HintingNone,
+		Hinting: font.HintingFull,
 	})
 	if err != nil {
 		return fmt.Errorf("error creating font face: %v", err)
@@ -83,7 +85,7 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	currentSegmentIndex := 0
 	spacebetweenLines := 5
 	paddingX := 5
-	paddingY := 5
+	paddingY := 10
 	for {
 		if ok := video.Read(&frame); !ok {
 			break
@@ -96,7 +98,11 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 		var currentSubtitle string
 		for segmentIndex, segment := range segments[currentSegmentIndex:] {
 			if float64(segment.StartTime) <= currentTime && currentTime < float64(segment.EndTime) {
-				currentSubtitle = garabic.Shape(segment.Text)
+				if isArabic(segment.Text) {
+					currentSubtitle = garabic.Shape(segment.Text)
+				} else {
+					currentSubtitle = segment.Text
+				}
 				currentSegmentIndex = segmentIndex
 				break
 			}
@@ -105,15 +111,15 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 		// Add subtitle to the frame
 		if currentSubtitle != "" {
 			// Wrap the text
-			wrapedSubtitles := wrapText(currentSubtitle, face, (width-textOptions.Frame.BottomRight.X)-textOptions.Frame.TopLeft.X-(2*paddingX))
+			wrapedSubtitles := wrapText(currentSubtitle, face, textOptions.Frame.BottomRight.X-textOptions.Frame.TopLeft.X-(2*paddingX))
 
 			frame.CopyTo(&overlay)
 			// Create frame rectangle
 			gocv.Rectangle(&overlay, image.Rect(
 				textOptions.Frame.TopLeft.X,
-				height-textOptions.Frame.TopLeft.Y-(((len(wrapedSubtitles)-1)*(int(GetLineHeight(face))))+((len(wrapedSubtitles)-1)*spacebetweenLines))-2*paddingY,
-				width-textOptions.Frame.BottomRight.X,
-				height-textOptions.Frame.BottomRight.Y,
+				textOptions.Frame.TopLeft.Y,
+				textOptions.Frame.BottomRight.X,
+				textOptions.Frame.BottomRight.Y+len(wrapedSubtitles)*int(GetLineHeight(face))+((len(wrapedSubtitles)-1)*spacebetweenLines),
 			), textOptions.Frame.Color, -1)
 
 			// Convert gocv.Mat to image.Image
@@ -129,11 +135,11 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 			}
 
 			for i, line := range wrapedSubtitles {
-				recWidth := (width - textOptions.Frame.BottomRight.X) - textOptions.Frame.TopLeft.X
+				recWidth := textOptions.Frame.BottomRight.X - textOptions.Frame.TopLeft.X
 
 				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + recWidth - int(line.Width) - paddingX) * 64)
 
-				posY := height - textOptions.Frame.TopLeft.Y + (((len(wrapedSubtitles) - i - 1) * (int(GetLineHeight(face)))) + ((len(wrapedSubtitles) - i - 1) * spacebetweenLines))
+				posY := textOptions.Frame.TopLeft.Y + ((i) * int(GetLineHeight(face))) + (i * spacebetweenLines)
 				if i == 0 {
 					posY += paddingY
 				}
@@ -168,17 +174,30 @@ type sentence struct {
 
 func wrapText(text string, face font.Face, maxWidth int) []sentence {
 	words := strings.Fields(text)
+	if isArabic(words[0]) {
+		words = reverseWords(words)
+		log.Print("revers wods", words)
+	}
+
+	// log.Print("words", words)
+	// Reverse the words if the text is Arabic
+	//words = reverseWords(words)
+	// log.Print("revers wods", words)
+
 	if len(words) == 0 {
 		return nil
 	}
-
 	lines := []sentence{}
 	currentLine := words[0]
-
+	log.Print("currentLine", currentLine)
 	for _, word := range words[1:] {
 		width := measureTextWidth(face, currentLine+" "+word)
 		if width <= float64(maxWidth) {
-			currentLine += " " + word
+			if isArabic(word) {
+				currentLine = word + " " + currentLine
+			} else {
+				currentLine += " " + word
+			}
 		} else {
 			lines = append(lines, sentence{
 				Text:  currentLine,
@@ -212,4 +231,21 @@ func GetLineHeight(face font.Face) float64 {
 // FixedToPixels converts fixed.Int26_6 to pixels
 func FixedToPixels(fixedPoint fixed.Int26_6) float64 {
 	return float64(fixedPoint) / 64
+}
+
+// reverseWords reverses the order of words in a slice of strings.
+func reverseWords(words []string) []string {
+	for i, j := 0, len(words)-1; i < j; i, j = i+1, j-1 {
+		words[i], words[j] = words[j], words[i]
+	}
+	return words
+}
+
+func isArabic(s string) bool {
+	for _, r := range s {
+		if unicode.In(r, unicode.Arabic) {
+			return true
+		}
+	}
+	return false
 }
