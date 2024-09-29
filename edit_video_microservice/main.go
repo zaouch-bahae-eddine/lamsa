@@ -24,7 +24,7 @@ func main() {
 
 	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", data, animation.TextOptions{
 		Frame: animation.Rectangle{
-			TopLeft:     image.Point{X: 0, Y: 100},
+			TopLeft:     image.Point{X: 450, Y: 100},
 			BottomRight: image.Point{X: 0, Y: 0},
 			Color:       color.RGBA{R: 168, G: 43, B: 222, A: 255},
 		},

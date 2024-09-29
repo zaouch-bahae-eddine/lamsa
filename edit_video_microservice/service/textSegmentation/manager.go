@@ -65,7 +65,7 @@ func ProcessSegments(transcriptData []model.TranscriptionData, endTime *int) []S
 			segments = append(segments, segment...)
 		}
 	}
-	*endTime = transcriptData[len(transcriptData)-1].Speech.Tokens[len(transcriptData[len(transcriptData)-1].Speech.Tokens)-1].End
+	*endTime += transcriptData[len(transcriptData)-1].Speech.Tokens[len(transcriptData[len(transcriptData)-1].Speech.Tokens)-1].End
 
 	return segments
 }

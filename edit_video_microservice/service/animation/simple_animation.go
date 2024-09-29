@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"log"
 	"os"
 	"strings"
 
@@ -82,6 +81,9 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 
 	frameCount := 0
 	currentSegmentIndex := 0
+	spacebetweenLines := 5
+	paddingX := 5
+	paddingY := 5
 	for {
 		if ok := video.Read(&frame); !ok {
 			break
@@ -103,14 +105,13 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 		// Add subtitle to the frame
 		if currentSubtitle != "" {
 			// Wrap the text
-			wrapedSubtitles := wrapText(currentSubtitle, face, width-textOptions.Frame.TopLeft.X-textOptions.Frame.BottomRight.X-20)
+			wrapedSubtitles := wrapText(currentSubtitle, face, (width-textOptions.Frame.BottomRight.X)-textOptions.Frame.TopLeft.X-(2*paddingX))
 
 			frame.CopyTo(&overlay)
-
 			// Create frame rectangle
 			gocv.Rectangle(&overlay, image.Rect(
 				textOptions.Frame.TopLeft.X,
-				height-textOptions.Frame.TopLeft.Y*len(wrapedSubtitles),
+				height-textOptions.Frame.TopLeft.Y-(((len(wrapedSubtitles)-1)*(int(GetLineHeight(face))))+((len(wrapedSubtitles)-1)*spacebetweenLines))-2*paddingY,
 				width-textOptions.Frame.BottomRight.X,
 				height-textOptions.Frame.BottomRight.Y,
 			), textOptions.Frame.Color, -1)
@@ -127,18 +128,21 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 				Face: face,
 			}
 
-			spacebetweenLines := 6
 			for i, line := range wrapedSubtitles {
-				recWidth := width - textOptions.Frame.BottomRight.X - textOptions.Frame.TopLeft.X
-				recHeight := textOptions.Frame.TopLeft.Y - textOptions.Frame.BottomRight.Y
-				log.Printf("recWidth: %d, recHeight: %d", recWidth, recHeight)
-				log.Printf("lineWidth: %d, lineHeight: %d", int(line.Width), int(GetLineHeight(face)))
-				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + recWidth - int(line.Width) - 10) * -64)
-				d.Dot.Y = fixed.Int26_6((-height + textOptions.Frame.TopLeft.Y + 10 + ((int(GetLineHeight(face)) + spacebetweenLines) * i)) * -64)
-				log.Print(d.Dot.X, d.Dot.Y, line.Text)
+				recWidth := (width - textOptions.Frame.BottomRight.X) - textOptions.Frame.TopLeft.X
+
+				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + recWidth - int(line.Width) - paddingX) * 64)
+
+				posY := height - textOptions.Frame.TopLeft.Y + (((len(wrapedSubtitles) - i - 1) * (int(GetLineHeight(face)))) + ((len(wrapedSubtitles) - i - 1) * spacebetweenLines))
+				if i == 0 {
+					posY += paddingY
+				}
+				d.Dot.Y = fixed.Int26_6(posY * 64)
+				// log.Print(d.Dot.X, d.Dot.Y, line.Text)
+
 				d.DrawString(line.Text)
 			}
-			// log.Printf("Height: %d, Width: %d", height, width)
+
 			// Convert back to gocv.Mat
 			overlay, _ = gocv.ImageToMatRGB(rgba)
 
