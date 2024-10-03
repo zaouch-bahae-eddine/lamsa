@@ -19,6 +19,7 @@ type SimpleSegment struct {
 type WordsSegment struct {
 	StartTime int
 	EndTime   int
+	Text      string
 	Words     []SimpleSegment
 }
 
@@ -69,21 +70,24 @@ func Words(nbWords int, transcriptData []model.TranscriptionData, endTime *int) 
 		if !data.IsFinal {
 			continue
 		}
-
+		words := ""
 		for tokenIndex, token := range data.Speech.Tokens {
 			if tokenIndex%nbWords == 0 {
 				segments = append(segments, WordsSegment{
 					StartTime: *endTime + token.Start,
 					Words:     []SimpleSegment{},
 				})
+				words = ""
 				segmentIndex++
 			}
 
+			segments[segmentIndex].Words = append(segments[segmentIndex].Words, SimpleSegment{StartTime: *endTime + token.Start, EndTime: *endTime + token.End, Text: token.Token})
+			words += token.Token + " "
+
 			if tokenIndex == (nbWords-1) || (dataIndex == len(transcriptData)-1 && tokenIndex == len(data.Speech.Tokens)-1) {
 				segments[segmentIndex].EndTime = *endTime + token.End
+				segments[segmentIndex].Text = strings.TrimSuffix(words, " ")
 			}
-
-			segments[segmentIndex].Words = append(segments[segmentIndex].Words, SimpleSegment{StartTime: *endTime + token.Start, EndTime: *endTime + token.End, Text: token.Token})
 		}
 		*endTime += data.Speech.Tokens[len(data.Speech.Tokens)-1].End
 	}
