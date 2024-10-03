@@ -24,17 +24,21 @@ func main() {
 
 	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", data, animation.TextOptions{
 		Frame: animation.Rectangle{
-			TopLeft:     image.Point{X: 160, Y: 90},
-			BottomRight: image.Point{X: 480, Y: 270},
-			Color:       color.RGBA{R: 154, G: 20, B: 20, A: 255},
+			TopLeft:     image.Point{X: 180, Y: 100},
+			BottomRight: image.Point{X: 400, Y: 100},
+			Color:       color.RGBA{R: 20, G: 20, B: 220, A: 255},
 		},
 		Font: animation.FontOptions{
-			Size:   14,
-			Color:  color.RGBA{R: 0, G: 0, B: 0, A: 255},
-			Family: "AR/El_Messiri/ElMessiri-Bold.ttf",
+			Size:        16,
+			Color:       color.RGBA{R: 255, G: 0, B: 0, A: 255},
+			Family:      "AR/ttf/Hamdy-V2-Bold.ttf",
+			Orientation: "ltr",
+			LineSpacing: 1.5,
 		},
 	}); err != nil {
 		log.Printf("Error adding subtitles to video: %v\n", err)
 		return
 	}
+
+	// testFont.CreateImgForFont()
 }

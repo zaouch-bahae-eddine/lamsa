@@ -12,11 +12,13 @@ import (
 
 	"edit_video_microservice/service/textSegmentation"
 
-	"github.com/abdullahdiaa/garabic"
 	"gocv.io/x/gocv"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
+
+	// for shaping arabic text
+	"github.com/abdullahdiaa/garabic"
 )
 
 type Rectangle struct {
@@ -25,9 +27,11 @@ type Rectangle struct {
 	Color       color.RGBA
 }
 type FontOptions struct {
-	Size   float64
-	Color  color.RGBA
-	Family string
+	Size        float64
+	Color       color.RGBA
+	Family      string
+	Orientation string // Possible values: "ltr", "rtl", "center"
+	LineSpacing float64
 }
 
 type TextOptions struct {
@@ -48,6 +52,8 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	width := int(video.Get(gocv.VideoCaptureFrameWidth))
 	height := int(video.Get(gocv.VideoCaptureFrameHeight))
 
+	log.Printf("FPS: %f, Width: %d, Height: %d\n", fps, width, height)
+
 	// Create VideoWriter object
 	writer, err := gocv.VideoWriterFile(outputVideo, "mp4v", fps, width, height, true)
 	if err != nil {
@@ -67,9 +73,8 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 	}
 
 	face, err := opentype.NewFace(ttf, &opentype.FaceOptions{
-		Size:    textOptions.Font.Size,
-		DPI:     72,
-		Hinting: font.HintingFull,
+		Size: textOptions.Font.Size,
+		DPI:  72,
 	})
 	if err != nil {
 		return fmt.Errorf("error creating font face: %v", err)
@@ -83,9 +88,8 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 
 	frameCount := 0
 	currentSegmentIndex := 0
-	spacebetweenLines := 5
-	paddingX := 5
-	paddingY := 10
+	// paddingY := 15
+	// paddingX := 5
 	for {
 		if ok := video.Read(&frame); !ok {
 			break
@@ -110,24 +114,38 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 
 		// Add subtitle to the frame
 		if currentSubtitle != "" {
-			// Wrap the text
-			wrapedSubtitles := wrapText(currentSubtitle, face, textOptions.Frame.BottomRight.X-textOptions.Frame.TopLeft.X-(2*paddingX))
+			// Wrap the text split it into multiple lines if it's too long
+			wrapedSubtitles := wrapText(currentSubtitle, face, textOptions.Frame.BottomRight.X-textOptions.Frame.TopLeft.X)
 
 			frame.CopyTo(&overlay)
 			// Create frame rectangle
+			lineHieght := GetLineHeight(face)
+			spacebetweenLines := FixedToPixels(face.Metrics().Height) + (textOptions.Font.LineSpacing * 10)
 			gocv.Rectangle(&overlay, image.Rect(
 				textOptions.Frame.TopLeft.X,
 				textOptions.Frame.TopLeft.Y,
 				textOptions.Frame.BottomRight.X,
-				textOptions.Frame.BottomRight.Y+len(wrapedSubtitles)*int(GetLineHeight(face))+((len(wrapedSubtitles)-1)*spacebetweenLines),
+				textOptions.Frame.BottomRight.Y+int((lineHieght+spacebetweenLines)*float64(len(wrapedSubtitles))),
 			), textOptions.Frame.Color, -1)
+
+			gocv.Rectangle(&overlay, image.Rect(
+				0,
+				0,
+				5,
+				360,
+			), color.RGBA{0, 0, 255, 255}, -1)
+			gocv.Rectangle(&overlay, image.Rect(
+				0,
+				0,
+				7,
+				50,
+			), color.RGBA{255, 255, 255, 255}, -1)
 
 			// Convert gocv.Mat to image.Image
 			img, _ := overlay.ToImage()
 			rgba := image.NewRGBA(img.Bounds())
 			draw.Draw(rgba, rgba.Bounds(), img, image.Point{}, draw.Src)
 
-			// Add the text using the custom font
 			d := &font.Drawer{
 				Dst:  rgba,
 				Src:  image.NewUniform(textOptions.Font.Color),
@@ -135,25 +153,23 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 			}
 
 			for i, line := range wrapedSubtitles {
-				recWidth := textOptions.Frame.BottomRight.X - textOptions.Frame.TopLeft.X
-
-				d.Dot.X = fixed.Int26_6((textOptions.Frame.TopLeft.X + recWidth - int(line.Width) - paddingX) * 64)
-
-				posY := textOptions.Frame.TopLeft.Y + ((i) * int(GetLineHeight(face))) + (i * spacebetweenLines)
-				if i == 0 {
-					posY += paddingY
+				textWidth := measureTextWidth(face, line.Text)
+				switch textOptions.Font.Orientation {
+				case "rtl":
+					d.Dot.X = fixed.Int26_6((float64(textOptions.Frame.BottomRight.X) - textWidth) * 64)
+				case "center":
+					d.Dot.X = fixed.Int26_6((float64(textOptions.Frame.TopLeft.X) + (float64(textOptions.Frame.BottomRight.X)-float64(textOptions.Frame.TopLeft.X)-textWidth)/2) * 64)
+				case "ltr":
+					d.Dot.X = fixed.Int26_6(int((float64(textOptions.Frame.TopLeft.X)) * 64))
 				}
-				d.Dot.Y = fixed.Int26_6(posY * 64)
-				// log.Print(d.Dot.X, d.Dot.Y, line.Text)
+				d.Dot.Y = fixed.Int26_6(int((float64(textOptions.Frame.TopLeft.Y) + lineHieght + float64(i)*spacebetweenLines) * 64))
 
 				d.DrawString(line.Text)
+				overlay, _ = gocv.ImageToMatRGB(rgba)
+
+				// Blend the overlay with the original frame
+				gocv.AddWeighted(overlay, 1, frame, 0, 0.0, &frame)
 			}
-
-			// Convert back to gocv.Mat
-			overlay, _ = gocv.ImageToMatRGB(rgba)
-
-			// Blend the overlay with the original frame
-			gocv.AddWeighted(overlay, 1, frame, 0, 0.0, &frame)
 		}
 
 		// Write the frame
@@ -162,8 +178,10 @@ func AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textSegmenta
 		}
 
 		frameCount++
+		if frameCount == 500 {
+			break
+		}
 	}
-
 	return nil
 }
 
@@ -176,20 +194,13 @@ func wrapText(text string, face font.Face, maxWidth int) []sentence {
 	words := strings.Fields(text)
 	if isArabic(words[0]) {
 		words = reverseWords(words)
-		log.Print("revers wods", words)
 	}
-
-	// log.Print("words", words)
-	// Reverse the words if the text is Arabic
-	//words = reverseWords(words)
-	// log.Print("revers wods", words)
 
 	if len(words) == 0 {
 		return nil
 	}
 	lines := []sentence{}
 	currentLine := words[0]
-	log.Print("currentLine", currentLine)
 	for _, word := range words[1:] {
 		width := measureTextWidth(face, currentLine+" "+word)
 		if width <= float64(maxWidth) {
@@ -225,7 +236,7 @@ func measureTextWidth(face font.Face, text string) float64 {
 
 func GetLineHeight(face font.Face) float64 {
 	metrics := face.Metrics()
-	return FixedToPixels(metrics.Height)
+	return FixedToPixels(metrics.Ascent + metrics.Descent)
 }
 
 // FixedToPixels converts fixed.Int26_6 to pixels
