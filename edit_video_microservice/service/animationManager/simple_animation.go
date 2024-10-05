@@ -133,12 +133,13 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 				wordPosX := segments[currentSegmentIndex].LinesWidth[i]
 
 				for _, token := range line {
-					log.Printf("Token s: %d; e:%d\n", token.StartTime, token.EndTime)
-					if token.StartTime > int(currentTime) && token.EndTime < int(currentTime) {
+					log.Printf("Token %d s: %d; e:%d\n", int(currentTime), token.StartTime, token.EndTime)
+					wordPosX += token.Width
+					if token.StartTime < int(currentTime) && token.EndTime > int(currentTime) {
 						d.Dot = editingManager.TextPos(opt.Font.Orientation, opt.Frame.TopLeft.Y, opt.Frame.TopLeft.X, opt.Frame.BottomRight.X, i, int(lineHeight), wordPosX, int(spacebetweenLines))
 						d.Src = image.NewUniform(color.RGBA{255, 255, 255, 255})
 						d.DrawString(token.Text)
-						wordPosX += token.Width
+						break
 					}
 				}
 				overlay, _ = gocv.ImageToMatRGB(rgba)
