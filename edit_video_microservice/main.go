@@ -3,7 +3,6 @@ package main
 import (
 	"edit_video_microservice/db"
 	"edit_video_microservice/db/repository"
-	"edit_video_microservice/service/animation"
 	"image"
 	"image/color"
 	"log"
