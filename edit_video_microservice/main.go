@@ -31,9 +31,7 @@ func main() {
 
 	var segments []textManager.LineSegment
 	endTime := 0
-	for _, t := range data {
-		segments = append(segments, textManager.Lines(3, t.Transcript, &endTime, 220, fontFace, true)...)
-	}
+	segments = textManager.Lines(3, data, &endTime, 220, fontFace, true)
 
 	animation := animationManager.NewAninmationManager(
 		animationManager.Rectangle{
@@ -43,7 +41,7 @@ func main() {
 		},
 		animationManager.FontOptions{
 			Color:       color.RGBA{R: 255, G: 0, B: 0, A: 255},
-			Orientation: "ltr",
+			Orientation: "rtl",
 			LineSpacing: 1.5,
 		},
 	)

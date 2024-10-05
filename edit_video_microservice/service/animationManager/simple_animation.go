@@ -82,9 +82,10 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 
 		// Find the current segment
 		var currentSubtitle string
-		for _, segment := range segments[currentSegmentIndex:] {
+		for i, segment := range segments {
 			if float64(segment.StartTime) <= currentTime && currentTime < float64(segment.EndTime) {
-				currentSegmentIndex++
+				currentSubtitle = segment.Text
+				currentSegmentIndex = i
 				break
 			}
 		}

@@ -78,63 +78,81 @@ type FeedSegment struct{}
 	* @param face: the font face
 	* @param ArabicOrientation: the text orientation Exmple: "rtl" for arabic and "ltr" for english
 **/
-func Lines(nbWords int, transcriptData []model.TranscriptionData, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment {
-	lineSegement := []LineSegment{}
+func Lines(nbWords int, transcription []model.Transcription, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment {
+	lineSegments := []LineSegment{}
 	segmentIndex := -1
 	lineIndex := 0
 	currentLineWidth := 0.0
+	tokenIndex := -1
+	for _, transcriptData := range transcription {
+		for _, data := range transcriptData.Transcript {
+			// TODO: in the transcription microservice, we shold save the final data only
+			if !data.IsFinal {
+				continue
+			}
 
-	for _, data := range transcriptData {
-		// TODO: in the transcription microservice, we shold save the final data only
-		if !data.IsFinal {
-			continue
-		}
+			for _, token := range data.Speech.Tokens {
+				tokenIndex++
+				tokenWidth := MeasureTextWidth(face, token.Token)
+				if tokenIndex%nbWords == 0 {
+					lineSegments = append(lineSegments, LineSegment{
+						StartTime:  *endTime + token.Start,
+						Lines:      make([][]Token, 1),
+						LinesWidth: make([]int, 1),
+						Text:       "",
+					})
+					segmentIndex++
+					lineIndex = 0
+					currentLineWidth = 0.0
 
-		for tokenIndex, token := range data.Speech.Tokens {
-			if tokenIndex%nbWords == 0 {
-				lineSegement = append(lineSegement, LineSegment{
-					StartTime:  *endTime + token.Start,
-					Lines:      [][]Token{},
-					LinesWidth: []int{},
+					if len(lineSegments) > 1 {
+						log.Print("Lies: ", lineSegments[segmentIndex-1].Lines)
+					}
+				}
+
+				if tokenWidth+currentLineWidth > float64(spaceW) {
+					currentLineWidth = 0.0
+					lineIndex++
+					// Ensure we have enough slices
+					if lineIndex >= len(lineSegments[segmentIndex].Lines) {
+						lineSegments[segmentIndex].Lines = append(lineSegments[segmentIndex].Lines, []Token{})
+						lineSegments[segmentIndex].LinesWidth = append(lineSegments[segmentIndex].LinesWidth, 0)
+					}
+				}
+
+				// for arabic text
+				if lineSegments[segmentIndex].Text == "" {
+					if ArabicOrientation {
+						lineSegments[segmentIndex].Text = garabic.Shape(token.Token)
+					} else {
+						lineSegments[segmentIndex].Text = token.Token
+					}
+				} else {
+					if ArabicOrientation {
+						lineSegments[segmentIndex].Text = garabic.Shape(token.Token) + " " + lineSegments[segmentIndex].Text
+					} else {
+						lineSegments[segmentIndex].Text += " " + token.Token
+					}
+				}
+
+				lineSegments[segmentIndex].Lines[lineIndex] = append(lineSegments[segmentIndex].Lines[lineIndex], Token{
+					StartTime: *endTime + token.Start,
+					EndTime:   *endTime + token.End,
+					Width:     int(tokenWidth),
+					Text: func() string {
+						if ArabicOrientation {
+							return garabic.Shape(token.Token)
+						}
+						return token.Token
+					}(),
 				})
-				segmentIndex++
-				lineIndex = 0
-				currentLineWidth = 0.0
+				lineSegments[segmentIndex].EndTime = *endTime + token.End
+				currentLineWidth += MeasureTextWidth(face, token.Token)
+				lineSegments[segmentIndex].LinesWidth[lineIndex] = int(currentLineWidth)
 			}
-
-			if MeasureTextWidth(face, token.Token)+currentLineWidth > float64(spaceW) {
-				currentLineWidth = 0.0
-				lineIndex++
-			}
-
-			// for arabic text
-			if currentLineWidth == 0.0 {
-				if ArabicOrientation {
-					lineSegement[segmentIndex].Text = garabic.Shape(token.Token)
-				} else {
-					lineSegement[segmentIndex].Text = token.Token
-				}
-			} else {
-				if ArabicOrientation {
-					lineSegement[segmentIndex].Text = garabic.Shape(token.Token) + " " + lineSegement[lineIndex].Text
-				} else {
-					lineSegement[segmentIndex].Text += " " + token.Token
-				}
-			}
-
-			lineSegement[segmentIndex].Lines[lineIndex] = append(lineSegement[segmentIndex].Lines[lineIndex], Token{StartTime: *endTime + token.Start, EndTime: *endTime + token.End, Width: int(MeasureTextWidth(face, token.Token)), Text: token.Token})
-			lineSegement[segmentIndex].EndTime = *endTime + token.End
-			currentLineWidth += MeasureTextWidth(face, token.Token)
-			lineSegement[segmentIndex].LinesWidth[lineIndex] = int(currentLineWidth)
+			*endTime += data.Speech.Tokens[len(data.Speech.Tokens)-1].End
 		}
-		*endTime += data.Speech.Tokens[len(data.Speech.Tokens)-1].End
 	}
 
-	return lineSegement
-}
-
-func (f FeedSegment) ProcessSegment(data model.TranscriptionData, endTime *int) []Segment {
-	log.Print("Processing FeedSegment")
-	// Implement FeedSegment processing logic here
-	return []Segment{}
+	return lineSegments
 }
