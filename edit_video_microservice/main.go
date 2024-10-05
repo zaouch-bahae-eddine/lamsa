@@ -22,16 +22,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	var segments []textManager.LineSegment
-	endTime := 0
-	for _, t := range data {
-		 segment = append(textManager.Lines(3, t.Transcript, &endTime, 220, nil, true)
-	}
-
+	
 	fontFace, err := textManager.LoadFont("AR/ttf/Hamdy-V2-Bold.ttf", 16)
 	if err != nil {
 		log.Printf("Error loading font: %v\n", err)
 		return
+	}
+
+	var segments []textManager.LineSegment
+	endTime := 0
+	for _, t := range data {
+		 segment = append(textManager.Lines(3, t.Transcript, &endTime, 220, fontFace, true)
 	}
 
 	animation := animationManager.NewAninmationManager(
