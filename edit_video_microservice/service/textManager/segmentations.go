@@ -9,7 +9,8 @@ import (
 )
 
 type Segment interface {
-	Sentences(data model.TranscriptionData, endTime *int) []SimpleSegment
+	// Sentences(data model.TranscriptionData, endTime *int) []SimpleSegment
+	Lines(nbWords int, transcriptData []model.TranscriptionData, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment
 }
 
 type Token struct {

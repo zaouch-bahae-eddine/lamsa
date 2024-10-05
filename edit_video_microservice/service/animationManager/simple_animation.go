@@ -8,15 +8,13 @@ import (
 	"image/color"
 	"image/draw"
 	"log"
-	"os"
 
 	"gocv.io/x/gocv"
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/opentype"
 )
 
 type AnimationManagerInterface interface {
-	AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textManager.LineSegment) error
+	AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textManager.LineSegment, face font.Face) error
 }
 
 type Rectangle struct {
@@ -43,7 +41,8 @@ func NewAninmationManager(frame Rectangle, fontOption FontOptions) AnimationMana
 		Font:  fontOption,
 	}
 }
-func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textManager.LineSegment) error {
+
+func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textManager.LineSegment, face font.Face) error {
 	// Open the video file
 	video, err := gocv.VideoCaptureFile(inputVideo)
 	if err != nil {
@@ -63,25 +62,6 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 		return fmt.Errorf("error creating video writer: %v", err)
 	}
 	defer writer.Close()
-
-	// Load the font
-	fontData, err := os.ReadFile(fmt.Sprintf("./fonts/%s", opt.Font.Family))
-	if err != nil {
-		return fmt.Errorf("error reading font file: %v", err)
-	}
-
-	ttf, err := opentype.Parse(fontData)
-	if err != nil {
-		return fmt.Errorf("error parsing font: %v", err)
-	}
-
-	face, err := opentype.NewFace(ttf, &opentype.FaceOptions{
-		Size: opt.Font.Size,
-		DPI:  72,
-	})
-	if err != nil {
-		return fmt.Errorf("error creating font face: %v", err)
-	}
 
 	frame := gocv.NewMat()
 	defer frame.Close()

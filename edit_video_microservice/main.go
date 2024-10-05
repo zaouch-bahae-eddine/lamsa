@@ -3,6 +3,8 @@ package main
 import (
 	"edit_video_microservice/db"
 	"edit_video_microservice/db/repository"
+	"edit_video_microservice/service/animationManager"
+	"edit_video_microservice/service/textManager"
 	"image"
 	"image/color"
 	"log"
@@ -20,24 +22,34 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var segments []textManager.LineSegment
+	endTime := 0
+	for _, t := range data {
+		 segment = append(textManager.Lines(3, t.Transcript, &endTime, 220, nil, true)
+	}
 
-	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", data, animation.TextOptions{
-		Frame: animation.Rectangle{
+	fontFace, err := textManager.LoadFont("AR/ttf/Hamdy-V2-Bold.ttf", 16)
+	if err != nil {
+		log.Printf("Error loading font: %v\n", err)
+		return
+	}
+
+	animation := animationManager.NewAninmationManager(
+		animationManager.Rectangle{
 			TopLeft:     image.Point{X: 180, Y: 100},
 			BottomRight: image.Point{X: 400, Y: 100},
 			Color:       color.RGBA{R: 20, G: 20, B: 220, A: 255},
 		},
-		Font: animation.FontOptions{
-			Size:        16,
+		animationManager.FontOptions{
 			Color:       color.RGBA{R: 255, G: 0, B: 0, A: 255},
-			Family:      "AR/ttf/Hamdy-V2-Bold.ttf",
 			Orientation: "ltr",
 			LineSpacing: 1.5,
 		},
-	}); err != nil {
+		fontFace
+	)
+
+	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", segments); err != nil {
 		log.Printf("Error adding subtitles to video: %v\n", err)
 		return
 	}
-
-	// testFont.CreateImgForFont()
 }
