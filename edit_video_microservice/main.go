@@ -22,7 +22,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	
+
 	fontFace, err := textManager.LoadFont("AR/ttf/Hamdy-V2-Bold.ttf", 16)
 	if err != nil {
 		log.Printf("Error loading font: %v\n", err)
@@ -32,7 +32,7 @@ func main() {
 	var segments []textManager.LineSegment
 	endTime := 0
 	for _, t := range data {
-		 segment = append(textManager.Lines(3, t.Transcript, &endTime, 220, fontFace, true)
+		segments = append(segments, textManager.Lines(3, t.Transcript, &endTime, 220, fontFace, true)...)
 	}
 
 	animation := animationManager.NewAninmationManager(
@@ -46,10 +46,9 @@ func main() {
 			Orientation: "ltr",
 			LineSpacing: 1.5,
 		},
-		fontFace
 	)
 
-	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", segments); err != nil {
+	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", segments, fontFace); err != nil {
 		log.Printf("Error adding subtitles to video: %v\n", err)
 		return
 	}

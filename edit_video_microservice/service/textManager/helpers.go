@@ -71,5 +71,5 @@ func LoadFont(fontFile string, fontSize float64) (font.Face, error) {
 		return nil, fmt.Errorf("error creating font face: %v", err)
 	}
 
-	return face
+	return face, nil
 }
