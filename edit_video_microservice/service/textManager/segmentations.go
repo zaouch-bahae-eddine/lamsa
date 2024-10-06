@@ -2,14 +2,15 @@ package textManager
 
 import (
 	"edit_video_microservice/db/model"
+	"strings"
 
 	"github.com/abdullahdiaa/garabic"
 	"golang.org/x/image/font"
 )
 
 type Segment interface {
-	// Sentences(data model.TranscriptionData, endTime *int) []SimpleSegment
-	Lines(nbWords int, transcriptData []model.TranscriptionData, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment
+	Sementation(data model.TranscriptionData, endTime *int) []LineSegment
+	Words(nbWords int, transcriptData []model.TranscriptionData, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment
 }
 
 type Token struct {
@@ -27,45 +28,75 @@ type LineSegment struct {
 	LinesWidth []int
 }
 
-type FeedSegment struct{}
+func Sementation(transcriptions []model.Transcription, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment {
+	var segments []LineSegment
+	segmentIndex := -1
+	for _, transcription := range transcriptions {
+		for _, data := range transcription.Transcript {
+			if !data.IsFinal {
+				continue
+			}
 
-// TODO UPDATE RETURNED TYPE
-// func (s SimpleSegment) Sentences(transcriptData []model.TranscriptionData, endTime *int) []SimpleSegment {
-// 	var segments []SimpleSegment
-// 	for _, data := range transcriptData {
-// 		if !data.IsFinal {
-// 			return nil
-// 		}
+			sentences := strings.Split(data.Text, ".")
+			sentencesLen := len(sentences)
+			nextStartIndex := 0
+			for _, sentence := range sentences {
+				if sentence == "" {
+					continue
+				}
 
-// 		sentences := strings.Split(data.Text, ".")
-// 		sentencesLen := len(sentences)
-// 		nextStartIndex := 0
-// 		for _, sentence := range sentences {
-// 			if sentence == "" {
-// 				continue
-// 			}
+				// for each sentence, we create a new segment
+				segments = append(segments, LineSegment{
+					StartTime:  *endTime + data.Speech.Tokens[nextStartIndex].Start,
+					Lines:      make([][]Token, 1),
+					LinesWidth: make([]int, 1),
+				})
+				currentLineWidth := 0
+				lineIndex := 0
+				segmentIndex++
 
-// 			words := strings.Split(sentence, " ")
-// 			lastWord := words[len(words)-1]
-// 			if sentencesLen > 1 || (sentencesLen == 1 && data.Text != sentence) {
-// 				lastWord += "."
-// 			}
-// 			for index, token := range data.Speech.Tokens[nextStartIndex:] {
-// 				if token.Token == lastWord {
-// 					end := *endTime + token.End
-// 					segments = append(segments, SimpleSegment{
-// 						StartTime: *endTime + data.Speech.Tokens[nextStartIndex].Start,
-// 						EndTime:   end,
-// 						Text:      sentence,
-// 					})
-// 					nextStartIndex = index + 1
-// 				}
-// 			}
-// 		}
-// 		*endTime += transcriptData[len(transcriptData)-1].Speech.Tokens[len(transcriptData[len(transcriptData)-1].Speech.Tokens)-1].End
-// 	}
-// 	return segments
-// }
+				// adapt the last word of the sentence
+				words := strings.Split(sentence, " ")
+				lastWord := words[len(words)-1]
+				if sentencesLen > 1 || (sentencesLen == 1 && data.Text != sentence) {
+					lastWord += "."
+				}
+
+				// store the tokens of the sentence in the segment
+				for index, token := range data.Speech.Tokens[nextStartIndex:] {
+					shapedToken := token.Token
+					if ArabicOrientation {
+						shapedToken = garabic.Shape(shapedToken)
+					}
+
+					tokenWith := MeasureTextWidth(face, shapedToken)
+					if currentLineWidth+tokenWith > spaceW {
+						lineIndex++
+						segments[segmentIndex].Lines = append(segments[segmentIndex].Lines, []Token{})
+						segments[segmentIndex].LinesWidth = append(segments[segmentIndex].LinesWidth, 0)
+						currentLineWidth = 0
+					}
+
+					if token.Token == lastWord {
+						segments[segmentIndex].EndTime = *endTime + token.End
+						nextStartIndex = index + 1
+					}
+
+					segments[segmentIndex].Lines[lineIndex] = append(segments[segmentIndex].Lines[lineIndex], Token{
+						StartTime: *endTime + token.Start,
+						EndTime:   *endTime + token.End,
+						Width:     tokenWith,
+						Text:      shapedToken,
+					})
+					currentLineWidth += tokenWith
+					segments[segmentIndex].LinesWidth[lineIndex] = currentLineWidth
+				}
+			}
+			*endTime += transcription.Transcript[len(transcription.Transcript)-1].Speech.Tokens[len(transcription.Transcript[len(transcription.Transcript)-1].Speech.Tokens)-1].End
+		}
+	}
+	return segments
+}
 
 /**
 	* This function is used to split the text into lines
@@ -76,7 +107,7 @@ type FeedSegment struct{}
 	* @param face: the font face
 	* @param ArabicOrientation: the text orientation Exmple: "rtl" for arabic and "ltr" for english
 **/
-func Lines(nbWords int, transcription []model.Transcription, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment {
+func Words(nbWords int, transcription []model.Transcription, endTime *int, spaceW int, face font.Face, ArabicOrientation bool) []LineSegment {
 	lineSegments := []LineSegment{}
 	segmentIndex := -1
 	lineIndex := 0

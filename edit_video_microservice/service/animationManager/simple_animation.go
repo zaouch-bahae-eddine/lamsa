@@ -84,6 +84,7 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 		// Find the current segment
 		haveSubtitle := false
 		for i, segment := range segments {
+			log.Printf("Segment %d: %v\n", i, segment)
 			if float64(segment.StartTime) <= currentTime && currentTime < float64(segment.EndTime) {
 				haveSubtitle = true
 				currentSegmentIndex = i

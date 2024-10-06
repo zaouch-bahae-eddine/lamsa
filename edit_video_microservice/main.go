@@ -31,8 +31,8 @@ func main() {
 
 	var segments []textManager.LineSegment
 	endTime := 0
-	segments = textManager.Lines(3, data, &endTime, 220, fontFace, true)
-
+	segments = textManager.Sementation(data, &endTime, 220, fontFace, true)
+	log.Printf("Segments: %v\n", segments)
 	animation := animationManager.NewAninmationManager(
 		animationManager.Rectangle{
 			TopLeft:     image.Point{X: 180, Y: 100},
