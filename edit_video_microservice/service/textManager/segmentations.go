@@ -45,7 +45,7 @@ func Sementation(transcriptions []model.Transcription, endTime *int, spaceW int,
 					continue
 				}
 
-				// for each sentence, we create a new segment
+				// for each (sementic) sentence, we create a new segment
 				segments = append(segments, LineSegment{
 					StartTime:  *endTime + data.Speech.Tokens[nextStartIndex].Start,
 					Lines:      make([][]Token, 1),
@@ -79,7 +79,9 @@ func Sementation(transcriptions []model.Transcription, endTime *int, spaceW int,
 
 					if token.Token == lastWord {
 						segments[segmentIndex].EndTime = *endTime + token.End
-						nextStartIndex = index + 1
+						if nextStartIndex < len(data.Speech.Tokens)-1 {
+							nextStartIndex = index + 1
+						}
 					}
 
 					segments[segmentIndex].Lines[lineIndex] = append(segments[segmentIndex].Lines[lineIndex], Token{
@@ -92,7 +94,7 @@ func Sementation(transcriptions []model.Transcription, endTime *int, spaceW int,
 					segments[segmentIndex].LinesWidth[lineIndex] = currentLineWidth
 				}
 			}
-			*endTime += transcription.Transcript[len(transcription.Transcript)-1].Speech.Tokens[len(transcription.Transcript[len(transcription.Transcript)-1].Speech.Tokens)-1].End
+			*endTime += segments[segmentIndex].EndTime
 		}
 	}
 	return segments
