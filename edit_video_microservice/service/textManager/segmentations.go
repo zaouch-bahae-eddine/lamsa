@@ -2,7 +2,6 @@ package textManager
 
 import (
 	"edit_video_microservice/db/model"
-	"log"
 
 	"github.com/abdullahdiaa/garabic"
 	"golang.org/x/image/font"
@@ -24,7 +23,6 @@ type Token struct {
 type LineSegment struct {
 	StartTime  int
 	EndTime    int
-	Text       string
 	Lines      [][]Token
 	LinesWidth []int
 }
@@ -82,7 +80,7 @@ func Lines(nbWords int, transcription []model.Transcription, endTime *int, space
 	lineSegments := []LineSegment{}
 	segmentIndex := -1
 	lineIndex := 0
-	currentLineWidth := 0.0
+	currentLineWidth := 0
 	tokenIndex := -1
 	for _, transcriptData := range transcription {
 		for _, data := range transcriptData.Transcript {
@@ -93,25 +91,25 @@ func Lines(nbWords int, transcription []model.Transcription, endTime *int, space
 
 			for _, token := range data.Speech.Tokens {
 				tokenIndex++
-				tokenWidth := MeasureTextWidth(face, token.Token)
+				shapedToken := token.Token
+				if ArabicOrientation {
+					shapedToken = garabic.Shape(token.Token)
+				}
+				tokenWidth := MeasureTextWidth(face, shapedToken)
+
 				if tokenIndex%nbWords == 0 {
 					lineSegments = append(lineSegments, LineSegment{
 						StartTime:  *endTime + token.Start,
 						Lines:      make([][]Token, 1),
 						LinesWidth: make([]int, 1),
-						Text:       "",
 					})
 					segmentIndex++
 					lineIndex = 0
 					currentLineWidth = 0.0
-
-					if len(lineSegments) > 1 {
-						log.Print("Lies: ", lineSegments[segmentIndex-1].Lines)
-					}
 				}
 
-				if tokenWidth+currentLineWidth > float64(spaceW) {
-					currentLineWidth = 0.0
+				if tokenWidth+currentLineWidth > spaceW {
+					currentLineWidth = 0
 					lineIndex++
 					// Ensure we have enough slices
 					if lineIndex >= len(lineSegments[segmentIndex].Lines) {
@@ -120,35 +118,16 @@ func Lines(nbWords int, transcription []model.Transcription, endTime *int, space
 					}
 				}
 
-				// for arabic text
-				if lineSegments[segmentIndex].Text == "" {
-					if ArabicOrientation {
-						lineSegments[segmentIndex].Text = garabic.Shape(token.Token)
-					} else {
-						lineSegments[segmentIndex].Text = token.Token
-					}
-				} else {
-					if ArabicOrientation {
-						lineSegments[segmentIndex].Text = garabic.Shape(token.Token) + " " + lineSegments[segmentIndex].Text
-					} else {
-						lineSegments[segmentIndex].Text += " " + token.Token
-					}
-				}
-
 				lineSegments[segmentIndex].Lines[lineIndex] = append(lineSegments[segmentIndex].Lines[lineIndex], Token{
 					StartTime: *endTime + token.Start,
 					EndTime:   *endTime + token.End,
-					Width:     int(tokenWidth),
-					Text: func() string {
-						if ArabicOrientation {
-							return garabic.Shape(token.Token)
-						}
-						return token.Token
-					}(),
+					Width:     tokenWidth,
+					Text:      shapedToken,
 				})
+
 				lineSegments[segmentIndex].EndTime = *endTime + token.End
-				currentLineWidth += MeasureTextWidth(face, token.Token)
-				lineSegments[segmentIndex].LinesWidth[lineIndex] = int(currentLineWidth)
+				currentLineWidth += tokenWidth
+				lineSegments[segmentIndex].LinesWidth[lineIndex] = currentLineWidth
 			}
 			*endTime += data.Speech.Tokens[len(data.Speech.Tokens)-1].End
 		}

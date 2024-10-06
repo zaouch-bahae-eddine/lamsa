@@ -23,7 +23,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fontFace, err := textManager.LoadFont("AR/ttf/Hamdy-V2-Bold.ttf", 16)
+	fontFace, err := textManager.LoadFont("AR/ttf/FrutigerLTArabic-75Black.ttf", 16)
 	if err != nil {
 		log.Printf("Error loading font: %v\n", err)
 		return
@@ -43,6 +43,7 @@ func main() {
 			Color:       color.RGBA{R: 255, G: 0, B: 0, A: 255},
 			Orientation: "rtl",
 			LineSpacing: 1.5,
+			WordSpacing: 0,
 		},
 	)
 

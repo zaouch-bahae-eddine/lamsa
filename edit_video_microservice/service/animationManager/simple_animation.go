@@ -28,6 +28,7 @@ type FontOptions struct {
 	Family      string
 	Orientation string // Possible values: "ltr", "rtl", "center"
 	LineSpacing float64
+	WordSpacing float64
 }
 
 type animationManager struct {
@@ -72,7 +73,7 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 	frameCount := 0
 	currentSegmentIndex := 0
 	lineHeight := textManager.GetLineHeight(face)
-	spacebetweenLines := textManager.GetLineSpacing(face) + (opt.Font.LineSpacing * 10)
+	spacebetweenLines := textManager.GetLineSpacing(face) + int(opt.Font.LineSpacing*10)
 
 	for {
 		if ok := video.Read(&frame); !ok {
@@ -81,17 +82,17 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 		currentTime := float64(frameCount) / fps * 1000
 
 		// Find the current segment
-		var currentSubtitle string
+		haveSubtitle := false
 		for i, segment := range segments {
 			if float64(segment.StartTime) <= currentTime && currentTime < float64(segment.EndTime) {
-				currentSubtitle = segment.Text
+				haveSubtitle = true
 				currentSegmentIndex = i
 				break
 			}
 		}
 
 		// Add subtitle to the frame
-		if currentSubtitle != "" {
+		if haveSubtitle {
 			frame.CopyTo(&overlay)
 
 			// Create frame rectangle
@@ -99,7 +100,7 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 				opt.Frame.TopLeft.X,
 				opt.Frame.TopLeft.Y,
 				opt.Frame.BottomRight.X,
-				opt.Frame.BottomRight.Y+int((lineHeight+spacebetweenLines)*float64(len(segments[currentSegmentIndex].Lines))),
+				opt.Frame.BottomRight.Y+int((lineHeight+spacebetweenLines)*len(segments[currentSegmentIndex].Lines)),
 			), opt.Frame.Color, -1)
 
 			gocv.Rectangle(&overlay, image.Rect(
@@ -127,26 +128,25 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 			}
 
 			for i, line := range segments[currentSegmentIndex].Lines {
-				d.Dot = editingManager.TextPos(opt.Font.Orientation, opt.Frame.TopLeft.Y, opt.Frame.TopLeft.X, opt.Frame.BottomRight.X, i, int(lineHeight), segments[currentSegmentIndex].LinesWidth[i], int(spacebetweenLines))
-
-				d.DrawString(segments[currentSegmentIndex].Text)
-				wordPosX := segments[currentSegmentIndex].LinesWidth[i]
-
+				wordPosX := 0
 				for _, token := range line {
-					log.Printf("Token %d s: %d; e:%d\n", int(currentTime), token.StartTime, token.EndTime)
-					wordPosX += token.Width
+					wordPosX += token.Width + int(opt.Font.WordSpacing)
+					log.Printf("Line %d: %v\n", i, token.Text)
+					d.Dot = editingManager.TextPos(opt.Font.Orientation, opt.Frame.TopLeft.Y, opt.Frame.TopLeft.X, opt.Frame.BottomRight.X, i, lineHeight, wordPosX, spacebetweenLines)
+					d.Src = image.NewUniform(opt.Font.Color)
+					d.DrawString(token.Text)
+
 					if token.StartTime < int(currentTime) && token.EndTime > int(currentTime) {
-						d.Dot = editingManager.TextPos(opt.Font.Orientation, opt.Frame.TopLeft.Y, opt.Frame.TopLeft.X, opt.Frame.BottomRight.X, i, int(lineHeight), wordPosX, int(spacebetweenLines))
+						d.Dot = editingManager.TextPos(opt.Font.Orientation, opt.Frame.TopLeft.Y, opt.Frame.TopLeft.X, opt.Frame.BottomRight.X, i, lineHeight, wordPosX, spacebetweenLines)
 						d.Src = image.NewUniform(color.RGBA{255, 255, 255, 255})
 						d.DrawString(token.Text)
-						break
 					}
 				}
-				overlay, _ = gocv.ImageToMatRGB(rgba)
-
-				// Blend the overlay with the original frame
-				gocv.AddWeighted(overlay, 1, frame, 0, 0.0, &frame)
 			}
+			overlay, _ = gocv.ImageToMatRGB(rgba)
+
+			// Blend the overlay with the original frame
+			gocv.AddWeighted(overlay, 1, frame, 0, 0.0, &frame)
 		}
 
 		// Write the frame

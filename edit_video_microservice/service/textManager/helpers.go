@@ -11,25 +11,21 @@ import (
 )
 
 // FixedToPixels converts fixed.Int26_6 to pixels
-func FixedToPixels(fixedPoint fixed.Int26_6) float64 {
-	return float64(fixedPoint) / 64
+func FixedToPixels(fixedPoint fixed.Int26_6) int {
+	return int(fixedPoint / 64)
 }
 
-func MeasureTextWidth(face font.Face, text string) float64 {
+func MeasureTextWidth(face font.Face, text string) int {
 	width := font.MeasureString(face, text)
-
-	// Convert fixed.Int26_6 to float64 (pixels)
-	pixelWidth := float64(width) / 64
-
-	return pixelWidth
+	return FixedToPixels(width)
 }
 
-func GetLineHeight(face font.Face) float64 {
+func GetLineHeight(face font.Face) int {
 	metrics := face.Metrics()
 	return FixedToPixels(metrics.Ascent + metrics.Descent)
 }
 
-func GetLineSpacing(face font.Face) float64 {
+func GetLineSpacing(face font.Face) int {
 	metrics := face.Metrics()
 	return FixedToPixels(metrics.Height)
 }
