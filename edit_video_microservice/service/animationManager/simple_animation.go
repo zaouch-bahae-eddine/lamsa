@@ -74,7 +74,7 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 	currentSegmentIndex := 0
 	lineHeight := textManager.GetLineHeight(face)
 	spacebetweenLines := textManager.GetLineSpacing(face) + int(opt.Font.LineSpacing*10)
-
+	curentStartTime := 0
 	for {
 		if ok := video.Read(&frame); !ok {
 			break
@@ -84,8 +84,10 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 		// Find the current segment
 		haveSubtitle := false
 		for i, segment := range segments {
-			log.Printf("Segment-%d currentTime:%d s:%d e:%d \n", i, int(currentTime), segment.StartTime, segment.EndTime)
-			if segment.StartTime <= int(currentTime) && int(currentTime) < segment.EndTime {
+			if segment.StartTime < int(currentTime) && int(currentTime) < segment.EndTime {
+				if curentStartTime != segment.StartTime {
+					curentStartTime = segment.StartTime
+				}
 				haveSubtitle = true
 				currentSegmentIndex = i
 				break
@@ -131,13 +133,12 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 			for i, line := range segments[currentSegmentIndex].Lines {
 				wordPosX := 0
 				for _, token := range line {
-					wordPosX += token.Width + int(opt.Font.WordSpacing)
-					log.Printf("Line %d: %v\n", i, token.Text)
+					wordPosX += token.Width + int(opt.Font.WordSpacing*10)
 					d.Dot = editingManager.TextPos(opt.Font.Orientation, opt.Frame.TopLeft.Y, opt.Frame.TopLeft.X, opt.Frame.BottomRight.X, i, lineHeight, wordPosX, spacebetweenLines)
 					d.Src = image.NewUniform(opt.Font.Color)
 					d.DrawString(token.Text)
 
-					if token.StartTime <= int(currentTime) && token.EndTime > int(currentTime) {
+					if token.StartTime < int(currentTime) && token.EndTime > int(currentTime) {
 						d.Dot = editingManager.TextPos(opt.Font.Orientation, opt.Frame.TopLeft.Y, opt.Frame.TopLeft.X, opt.Frame.BottomRight.X, i, lineHeight, wordPosX, spacebetweenLines)
 						d.Src = image.NewUniform(color.RGBA{255, 255, 255, 255})
 						d.DrawString(token.Text)
@@ -156,6 +157,9 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 		}
 
 		frameCount++
+		// if frameCount == 1000 {
+		// 	break
+		// }
 	}
 	return nil
 }

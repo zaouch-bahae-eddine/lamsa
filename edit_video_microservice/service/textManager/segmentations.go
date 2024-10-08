@@ -63,7 +63,7 @@ func Sementation(transcriptions []model.Transcription, endTime *int, spaceW int,
 				}
 
 				// store the tokens of the sentence in the segment
-				for index, token := range data.Speech.Tokens[nextStartIndex:] {
+				for _, token := range data.Speech.Tokens[nextStartIndex:] {
 					shapedToken := token.Token
 					if ArabicOrientation {
 						shapedToken = garabic.Shape(shapedToken)
@@ -77,13 +77,6 @@ func Sementation(transcriptions []model.Transcription, endTime *int, spaceW int,
 						currentLineWidth = 0
 					}
 
-					if token.Token == lastWord {
-						segments[segmentIndex].EndTime = *endTime + token.End
-						if nextStartIndex < len(data.Speech.Tokens)-1 {
-							nextStartIndex = index + 1
-						}
-					}
-
 					segments[segmentIndex].Lines[lineIndex] = append(segments[segmentIndex].Lines[lineIndex], Token{
 						StartTime: *endTime + token.Start,
 						EndTime:   *endTime + token.End,
@@ -92,10 +85,15 @@ func Sementation(transcriptions []model.Transcription, endTime *int, spaceW int,
 					})
 					currentLineWidth += tokenWith
 					segments[segmentIndex].LinesWidth[lineIndex] = currentLineWidth
+					nextStartIndex++
+					if token.Token == lastWord {
+						segments[segmentIndex].EndTime = *endTime + token.End
+						break
+					}
 				}
 			}
-			*endTime += segments[segmentIndex].EndTime
 		}
+		*endTime += transcription.Transcript[len(transcription.Transcript)-1].Speech.Tokens[len(transcription.Transcript[len(transcription.Transcript)-1].Speech.Tokens)-1].End
 	}
 	return segments
 }

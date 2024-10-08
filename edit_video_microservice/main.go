@@ -42,7 +42,7 @@ func main() {
 			Color:       color.RGBA{R: 255, G: 0, B: 0, A: 255},
 			Orientation: "rtl",
 			LineSpacing: 1.5,
-			WordSpacing: 0,
+			WordSpacing: 1,
 		},
 	)
 
