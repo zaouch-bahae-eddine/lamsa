@@ -160,8 +160,8 @@ func Words(nbWords int, transcription []model.Transcription, endTime *int, space
 				currentLineWidth += tokenWidth
 				lineSegments[segmentIndex].LinesWidth[lineIndex] = currentLineWidth
 			}
-			*endTime += data.Speech.Tokens[len(data.Speech.Tokens)-1].End
 		}
+		*endTime += transcriptData.Transcript[len(transcriptData.Transcript)-1].Speech.Tokens[len(transcriptData.Transcript[len(transcriptData.Transcript)-1].Speech.Tokens)-1].End
 	}
 
 	return lineSegments

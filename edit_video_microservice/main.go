@@ -31,7 +31,7 @@ func main() {
 
 	var segments []textManager.LineSegment
 	endTime := 0
-	segments = textManager.Sementation(data, &endTime, 220, fontFace, true)
+	segments = textManager.Words(1, data, &endTime, 220, fontFace, true)
 	animation := animationManager.NewAninmationManager(
 		animationManager.Rectangle{
 			TopLeft:     image.Point{X: 180, Y: 100},
