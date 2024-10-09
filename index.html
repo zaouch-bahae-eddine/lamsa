@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Upload Client</title>
+</head>
+<body>
+    <div>
+        <h1>Upload Video</h1>
+        <video id="preview" width="320" height="240" controls></video>
+        <br>
+        <label for="fileinput">Select file:</label>
+        <input type="file" id="fileinput" name="video" accept="video/*">
+        <br>
+        <button onclick="uploadFile()">Upload</button>
+        <p id="uploadResult"></p>
+        
+        <h1>Video List</h1>
+        <ul id="videoList"></ul>
+        <button onclick="listVideos()">Refresh Video List</button>
+
+        <h1>Delete Video</h1>
+        <input type="text" id="filename" placeholder="Enter filename to delete">
+        <button onclick="deleteFile()">Delete</button>
+        <p id="deleteResult"></p>
+    </div>
+
+    <script>
+    function uploadFile() {
+        console.log("Uploading file...");
+        const input = document.getElementById('fileinput');
+        const preview = document.getElementById('preview');
+        const resultElement = document.getElementById('uploadResult');
+        const file = input.files[0];
+        
+        if (!file) {
+            alert("Please select a file first.");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('video', file);
+
+        fetch('http://localhost:3000/upload', {
+            method: 'POST',
+            body: formData,
+        })
+        .then(response => response.json())
+        .then(data => {
+            console.log('Success:', data);
+            preview.src = data.url;
+            resultElement.textContent = `Video uploaded successfully. Filename: ${data.filename}`;
+            listVideos();  // Refresh the video list after upload
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            resultElement.textContent = 'Error uploading video.';
+        });
+    }
+
+    function listVideos() {
+        fetch('http://localhost:3000/videos')
+        .then(response => response.json())
+        .then(data => {
+            const videoList = document.getElementById('videoList');
+            videoList.innerHTML = '';  // Clear the current list
+            data.forEach(video => {
+                const li = document.createElement('li');
+                li.textContent = video.name;
+                videoList.appendChild(li);
+            });
+        })
+        .catch(error => console.error('Error:', error));
+    }
+
+    function deleteFile() {
+        const filename = document.getElementById('filename').value;
+        const resultElement = document.getElementById('deleteResult');
+        
+        if (!filename) {
+            alert("Please enter a filename to delete.");
+            return;
+        }
+
+        fetch(`http://localhost:3000/videos/${filename}`, {
+            method: 'DELETE',
+        })
+        .then(response => response.text())
+        .then(data => {
+            console.log('Success:', data);
+            resultElement.textContent = data;
+            listVideos();  // Refresh the video list after deletion
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            resultElement.textContent = 'Error deleting video.';
+        });
+    }
+
+    // Initial load of video list
+    listVideos();
+    </script>
+</body>
+</html>
