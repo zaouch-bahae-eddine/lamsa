@@ -42,27 +42,33 @@
         const formData = new FormData();
         formData.append('video', file);
 
-        fetch('http://localhost:3000/upload', {
+        fetch('http://localhost:3000/api/videos/', {
+            headers: {
+                'Accept': 'application/json',
+            },
             method: 'POST',
             body: formData,
         })
-        .then(response => response.json())
+        .then(response => {
+            console.log(response);
+            return response.json();
+        })
         .then(data => {
             console.log('Success:', data);
             preview.src = data.url;
+            console.log(data.url);
             resultElement.textContent = `Video uploaded successfully. Filename: ${data.filename}`;
-            listVideos();  // Refresh the video list after upload
         })
         .catch(error => {
+            console.error('!!!!!!! Error:', error);
             console.error('Error:', error);
+
             resultElement.textContent = 'Error uploading video.';
         });
     }
 
     function listVideos() {
-        fetch('http://localhost:3000/videos')
-        .then(response => response.json())
-        .then(data => {
+
             const videoList = document.getElementById('videoList');
             videoList.innerHTML = '';  // Clear the current list
             data.forEach(video => {
@@ -70,8 +76,6 @@
                 li.textContent = video.name;
                 videoList.appendChild(li);
             });
-        })
-        .catch(error => console.error('Error:', error));
     }
 
     function deleteFile() {
@@ -83,7 +87,7 @@
             return;
         }
 
-        fetch(`http://localhost:3000/videos/${filename}`, {
+        fetch(`http://localhost:3000/api/videos/${filename}`, {
             method: 'DELETE',
         })
         .then(response => response.text())
@@ -97,9 +101,6 @@
             resultElement.textContent = 'Error deleting video.';
         });
     }
-
-    // Initial load of video list
-    listVideos();
     </script>
 </body>
 </html>
