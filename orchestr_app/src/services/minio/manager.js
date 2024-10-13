@@ -55,9 +55,10 @@ class MinioVideoManager {
     return new Promise((resolve, reject) => {
       this.minioClient.removeObject(this.bucketName, objectName, (err) => {
         if (err) {
-          reject(err);
+          console.log('Error deleting video:', err);
+          reject(false);
         } else {
-          resolve();
+          resolve(true);
         }
       });
     });
