@@ -20,9 +20,9 @@ class MinioVideoManager {
     }
   }
 
-  async uploadVideo(fileBuffer, fileName, fileSize) {
+  async uploadVideo(fileBuffer, fileName, fileSize, mimeType) {
     return new Promise((resolve, reject) => {
-      this.minioClient.putObject(this.bucketName, fileName, fileBuffer, fileSize, (err, etag) => {
+      this.minioClient.putObject(this.bucketName, fileName, fileBuffer, fileSize, {'Content-Type': mimeType}, (err, etag) => {
         if (err) {
           reject(err);
         } else {

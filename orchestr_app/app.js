@@ -1,11 +1,38 @@
 const express = require('express');
 const app = express();
 const multer = require('multer');
+const fs = require('fs').promises;
+const path = require('path');
+const cors = require('cors');
+const db = require('./src/services/db/connection');
+const videoRepository = require('./src/services/db/repositories/videoRepository');
+
+// const corsOptions = {
+//   origin: 'http://localhost:3000', // Replace with your frontend URL
+//   optionsSuccessStatus: 200
+// };
+app.use(cors());
 
 const publisher = require('./src/services/rabbitmq/publisher');
 const MinioVideoManager = require('./src/services/minio/manager');
 
-const upload = multer({ dest: 'uploads/' });
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, 'uploads/') // Ensure this directory exists
+  },
+  filename: function (req, file, cb) {
+    cb(null, file.fieldname + '-' + Date.now() + path.extname(file.originalname))
+  }
+});
+
+
+const upload = multer({ 
+  storage: storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024, // Limit file size to 10MB
+  }
+});
+
 
 const config = {
   useSSL: false,
@@ -15,6 +42,7 @@ const config = {
   secretKey: 'password',
   bucketName: 'user-media'
 };
+1728816958502
 
 const videoManager = new MinioVideoManager(config);
 videoManager.initialize().catch((err) => {
@@ -33,16 +61,27 @@ app.post('/upload', upload.single('video'), async (req, res) => {
   }
 
   try {
-    const uploadResult = await videoManager.uploadVideo(req.file.buffer, req.file.originalname, req.file.size);
+    // Read file from disk
+    const fileBuffer = await fs.readFile(req.file.path);
+    
+    // Upload to Minio
+    const uploadResult = await videoManager.uploadVideo(fileBuffer, req.file.filename, req.file.size, req.file.mimetype);
     
     // Get a pre-signed URL for the uploaded video
     const url = await videoManager.getVideoUrl(uploadResult.fileName);
+
+    // Save video metadata to database
+    const video = await videoRepository.create(uploadResult.fileName, 1, req.file.filename);
+
+     // Delete file from local storage
+     await fs.unlink(req.file.path);
 
     res.json({
       message: 'Video uploaded successfully',
       filename: uploadResult.fileName,
       url: url
     });
+
   } catch (error) {
     console.error('Error uploading video:', error);
     res.status(500).send('Error uploading video');
@@ -62,7 +101,7 @@ app.get('/videos', async (req, res) => {
 app.delete('/videos/:filename', async (req, res) => {
   try {
     await videoManager.deleteVideo(req.params.filename);
-    res.send('Video deleted successfully');
+    res.json({ message: 'Video deleted successfully', status: 200 });
   } catch (error) {
     console.error('Error deleting video:', error);
     res.status(500).send('Error deleting video');
