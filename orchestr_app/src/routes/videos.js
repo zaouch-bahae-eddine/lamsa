@@ -35,13 +35,23 @@ async function setupRoutes() {
         console.error(err);
         process.exit(1);
     });
+
+    const rabbitMQ = new RabbitMQManager({
+        url: 'amqp://localhost'
+    });
+
+    await rabbitMQ.connect().catch((err) => {
+        console.error(err);
+        process.exit(1);
+    });
     
     const router = express.Router();
     
-    const videoController = new VideoController(videoManager);
+    const videoController = new VideoController(videoManager, rabbitMQ);
     router.get('/', videoController.getAllVideos);
     router.post('/',upload.single('video'), videoController.createVideo);
     router.delete('/:filename', videoController.deleteVideo);
+    router.post('/transcribe', videoController.transcribeVideo);
 
     return router;
 }

@@ -3,14 +3,15 @@ const videoRepository = require('../services/db/repositories/videoRepository');
 
 
 class VideoController {
-    constructor(minioManager) {
+    constructor(minioManager, queueManager) {
         this.videoManager = minioManager;
-        this.videoManager.printConfig();
+        this.queueManager = queueManager;
 
         // Bind the method to ensure it always has the correct 'this' context
         this.createVideo = this.createVideo.bind(this);
         this.getAllVideos = this.getAllVideos.bind(this);
         this.deleteVideo = this.deleteVideo.bind(this);
+        this.transcribeVideo = this.transcribeVideo.bind(this);
     }
 
 
@@ -91,6 +92,44 @@ class VideoController {
             console.error('Error deleting video:', error);
             return res.status(500).send('Error deleting video');
         }
+    }
+
+    async transcribeVideo(req, res) {
+        // Implement video transcription here
+        const videoLanguage = req.body.language;
+        const videoId = req.body.videoId;
+        
+        await this.queueManager.publishMessage('video-transcription', JSON.stringify({ videoId, videoLanguage }));
+
+        res.json({ message: 'Video transcription started' });
+
+        const correlationId = Date.now().toString();
+
+        try {
+            await mqManager.publishMessage('transcription_requests', { audioUrl, correlationId });
+
+            const resultPromise = new Promise((resolve, reject) => {
+                const timeout = setTimeout(() => {
+                    mqManager.cancelConsumer(correlationId);
+                    reject(new Error('Transcription timed out'));
+                }, 30000);
+
+                mqManager.consumeMessages('transcription_results', (msg) => {
+                    if (msg.correlationId === correlationId) {
+                    clearTimeout(timeout);
+                    mqManager.cancelConsumer(correlationId);
+                    resolve(msg.result);
+                    }
+                }, correlationId);
+            });
+
+            const result = await resultPromise;
+            res.json({ transcription: result });
+        } catch (error) {
+            console.error('Error:', error);
+            res.status(error.statusCode || 500).json({ error: error.message });
+        }
+
     }
 }
 
