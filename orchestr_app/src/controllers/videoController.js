@@ -106,18 +106,18 @@ class VideoController {
         const correlationId = Date.now().toString();
 
         try {
-            await mqManager.publishMessage('transcription_requests', { audioUrl, correlationId });
+            await this.queueManager.publishMessage('transcription_requests', { audioUrl, correlationId });
 
             const resultPromise = new Promise((resolve, reject) => {
                 const timeout = setTimeout(() => {
-                    mqManager.cancelConsumer(correlationId);
+                    this.queueManager.cancelConsumer(correlationId);
                     reject(new Error('Transcription timed out'));
                 }, 30000);
 
-                mqManager.consumeMessages('transcription_results', (msg) => {
+                this.queueManager.consumeMessages('transcription_results', (msg) => {
                     if (msg.correlationId === correlationId) {
                     clearTimeout(timeout);
-                    mqManager.cancelConsumer(correlationId);
+                    this.queueManager.cancelConsumer(correlationId);
                     resolve(msg.result);
                     }
                 }, correlationId);
