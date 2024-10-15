@@ -12,6 +12,7 @@
         <br>
         <label for="fileinput">Select file:</label>
         <input type="file" id="fileinput" name="video" accept="video/*">
+        <input type="text" id="lanaguage" placeholder="Enter original lanaguage">
         <br>
         <button onclick="uploadFile()">Upload</button>
         <p id="uploadResult"></p>
@@ -41,6 +42,7 @@
 
         const formData = new FormData();
         formData.append('video', file);
+        formData.append('language', document.getElementById('lanaguage').value);
 
         fetch('http://localhost:3000/api/videos/', {
             headers: {

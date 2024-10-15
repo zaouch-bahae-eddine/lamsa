@@ -51,7 +51,6 @@ async function setupRoutes() {
     router.get('/', videoController.getAllVideos);
     router.post('/',upload.single('video'), videoController.createVideo);
     router.delete('/:filename', videoController.deleteVideo);
-    router.post('/transcribe', videoController.transcribeVideo);
 
     return router;
 }

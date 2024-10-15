@@ -1,6 +1,6 @@
 const fs = require('fs').promises;
 const videoRepository = require('../services/db/repositories/videoRepository');
-
+const { v4: uuidv4 } = require('uuid');
 
 class VideoController {
     constructor(minioManager, queueManager) {
@@ -43,7 +43,9 @@ class VideoController {
 
             // Save video metadata to database
             const video = await videoRepository.create(uploadResult.fileName, 1, req.file.filename);
-    
+            
+            // push message to RabbitMQ
+            await this.queueManager.publishMessage('video-transcription', JSON.stringify({ videoId: video.id, videoLanguage: req.body.language }));
             res.json({
                 message: 'Video uploaded successfully',
                 filename: uploadResult.fileName,
@@ -74,19 +76,18 @@ class VideoController {
         }
     }
 
-
     async deleteVideo(req, res, next) {
         try {
             let result = await videoRepository.delete({ fileKey: req.params.filename });
             if(!result) {
-              return res.json({ message: 'Video Not found', status: 404 });
+                return res.json({ message: 'Video Not found', status: 404 });
             }
-    
+
             let delRes = await this.videoManager.deleteVideo(req.params.filename);
             if(!delRes) {
-              return res.json({ message: 'Video Not found', status: 404 });
+                return res.json({ message: 'Video Not found', status: 404 });
             }
-    
+
             return res.json({ message: 'Video deleted successfully', status: 200 });
         } catch (error) {
             console.error('Error deleting video:', error);
@@ -94,19 +95,12 @@ class VideoController {
         }
     }
 
-    async transcribeVideo(req, res) {
-        // Implement video transcription here
-        const videoLanguage = req.body.language;
-        const videoId = req.body.videoId;
+    async transcribeVideo(videoId, videoLanguage) {       
         
-        await this.queueManager.publishMessage('video-transcription', JSON.stringify({ videoId, videoLanguage }));
-
-        res.json({ message: 'Video transcription started' });
-
-        const correlationId = Date.now().toString();
-
         try {
-            await this.queueManager.publishMessage('transcription_requests', { audioUrl, correlationId });
+            const correlationId = uuidv4();
+            
+            await this.queueManager.publishMessage('video-transcription', JSON.stringify({ videoId, videoLanguage, correlationId }));
 
             const resultPromise = new Promise((resolve, reject) => {
                 const timeout = setTimeout(() => {
@@ -116,15 +110,15 @@ class VideoController {
 
                 this.queueManager.consumeMessages('transcription_results', (msg) => {
                     if (msg.correlationId === correlationId) {
-                    clearTimeout(timeout);
-                    this.queueManager.cancelConsumer(correlationId);
-                    resolve(msg.result);
+                        clearTimeout(timeout);
+                        this.queueManager.cancelConsumer(correlationId);
+                        resolve(msg.result);
                     }
                 }, correlationId);
             });
 
             const result = await resultPromise;
-            res.json({ transcription: result });
+            return res.json({ transcription: result });
         } catch (error) {
             console.error('Error:', error);
             res.status(error.statusCode || 500).json({ error: error.message });
