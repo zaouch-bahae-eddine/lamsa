@@ -12,7 +12,7 @@ import (
 type RabbitMQInterface interface {
 	ConnectToQueue() error
 	Close()
-	ListenToQueue(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error
+	Consume(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error
 	Publisher(message string, queueName string) error
 }
 
@@ -88,7 +88,7 @@ func (mq *RabbitMQ) Close() {
 }
 
 // Function to connect and listen to the RabbitMQ queue
-func (mq *RabbitMQ) ListenToQueue(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error {
+func (mq *RabbitMQ) Consume(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error {
 	log.Print("Listening to queue", queueName)
 
 	q, err := mq.Ch.QueueDeclare(

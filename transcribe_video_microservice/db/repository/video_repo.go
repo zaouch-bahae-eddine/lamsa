@@ -1,0 +1,29 @@
+package repository
+
+import (
+	"database/sql"
+	"transcribe_video_microservice/db/model"
+)
+
+type VideoRepoInterface interface {
+	GetVideoById(videoId int) (model.Videos, error)
+}
+
+type VideoRepo struct {
+	db *sql.DB
+}
+
+func NewVideoRepo(db *sql.DB) VideoRepoInterface {
+	return &VideoRepo{db: db}
+}
+
+func (v *VideoRepo) GetVideoById(videoId int) (model.Videos, error) {
+	rows, err := v.db.Query("SELECT id, aws_key,  FROM videos WHERE id = $1", videoId)
+	if err != nil {
+		return model.Videos{}, err
+	}
+	defer rows.Close()
+	var video model.Videos
+	rows.Next().Scan(&video.ID)
+
+}
