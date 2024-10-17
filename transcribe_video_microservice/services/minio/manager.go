@@ -1,33 +1,57 @@
-package minioService
+package minio
 
 import (
 	"context"
-	"log"
+	"fmt"
+	"io"
+	"os"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
+type MinioServiceInterface interface {
+	DownloadFileFromMinIO(bucketName, objectName, outputPath string) error
+}
+
+type MinioService struct {
+	MinioClient *minio.Client
+}
+
 // Initialize MinIO client
-func initMinioClient() *minio.Client {
+func NewMinioService() (MinioServiceInterface, error) {
 	minioClient, err := minio.New("localhost:9000", &minio.Options{
 		Creds:  credentials.NewStaticV4("minioadmin", "minioadmin", ""),
 		Secure: false,
 	})
 	if err != nil {
-		log.Fatalf("Failed to initialize MinIO client: %v", err)
+		return nil, fmt.Errorf("failed to initialize MinIO client: %w", err)
 	}
-	return minioClient
+	return &MinioService{MinioClient: minioClient}, nil
 }
 
-// Download the video file from MinIO
-func DownloadVideoFromMinIO(minioClient *minio.Client, videoName string, outputPath string) error {
+func (m *MinioService) DownloadFileFromMinIO(bucketName, objectName, outputPath string) error {
 	ctx := context.Background()
-	obj, err := minioClient.FGetObject(ctx, "videos", videoName, outputPath, minio.GetObjectOptions{})
+
+	// Get the object
+	obj, err := m.MinioClient.GetObject(ctx, bucketName, objectName, minio.GetObjectOptions{})
 	if err != nil {
-		log.Fatalf("Failed to download video: %v", err)
-		return err
+		return fmt.Errorf("failed to get object: %w", err)
 	}
-	log.Printf("Successfully downloaded video %s", videoName)
+	defer obj.Close()
+
+	// Create the output file
+	outFile, err := os.Create(outputPath)
+	if err != nil {
+		return fmt.Errorf("failed to create output file: %w", err)
+	}
+	defer outFile.Close()
+
+	// Copy the object content to the output file
+	_, err = io.Copy(outFile, obj)
+	if err != nil {
+		return fmt.Errorf("failed to copy object content: %w", err)
+	}
+
 	return nil
 }

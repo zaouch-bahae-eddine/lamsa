@@ -4,29 +4,40 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
+	"transcribe_video_microservice/db/repository"
 	"transcribe_video_microservice/services/audio"
+	"transcribe_video_microservice/services/minio"
 	"transcribe_video_microservice/services/rabbitmq"
 )
 
-type AudioControllerInterface interface{}
+const CHUNKS_DIR = "tmp/audios"
+const VIDEO_DIR = "tmp/videos"
+
+type AudioControllerInterface interface {
+	VideoToChunkedAudios()
+}
 
 type AudioController struct {
 	rabbitmq *rabbitmq.RabbitMQ
-	videoRep * repository.
+	videoRep *repository.VideoRepo
+	minio    *minio.MinioService
 }
 
 type VideoTranscriptionReq struct {
 	corelationId int
-	videoId int
+	videoId      int
 }
 
-func NewAudioController(rmq *rabbitmq.RabbitMQ) AudioControllerInterface {
+func NewAudioController(rmq *rabbitmq.RabbitMQ, videoRepo *repository.VideoRepo, minioService *minio.MinioService) AudioControllerInterface {
 	return &AudioController{
 		rabbitmq: rmq,
+		videoRep: videoRepo,
+		minio:    minioService,
 	}
 }
 
-func (a *AudioController) ChunkAudios() {
+func (a *AudioController) VideoToChunkedAudios() {
 
 	//Listen to the queue orchester_req_video_transcribe_queue
 	err := a.rabbitmq.ConnectToQueue()
@@ -36,15 +47,38 @@ func (a *AudioController) ChunkAudios() {
 	}
 	defer a.rabbitmq.Close()
 
-	a.rabbitmq.Consume()
-
+	a.rabbitmq.Consume(a.ChunkProcess, "orchester_req_video_transcribe_queue", 10, 0)
 }
 
-func (a *AudioController) processChunk(msg []byte) {
-	var audioChunk audio.AudioChunk
-	err := json.Unmarshal([]byte(msg), &audioChunk)
+func (a *AudioController) ChunkProcess(msg []byte) error {
+	var reqData VideoTranscriptionReq
+	err := json.Unmarshal([]byte(msg), &reqData)
 	if err != nil {
 		fmt.Println("Error:", err)
 		return err
 	}
+
+	video, err := a.videoRep.GetVideoById(reqData.videoId)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
+
+	//Get the video from the s3 bucket
+	videoPath := fmt.Sprintf("%s/%s", VIDEO_DIR, video.AwsKey)
+	err = a.minio.DownloadFileFromMinIO(os.Getenv("MEDIA_BUCKET"), video.AwsKey, videoPath)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
+
+	//Convert the video to audio
+	mainAudioPath := videoPath + ".wav"
+	_, err = audio.ExtractAudioFromLocal(videoPath, mainAudioPath)
+	if err != nil {
+		return fmt.Errorf("Extracting audio error:", err)
+	}
+
+	//Chunk the audio
+	err = audio.ChunkAudio(mainAudioPath, CHUNKS_DIR)
 }

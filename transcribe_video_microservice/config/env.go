@@ -9,4 +9,5 @@ func ImportEnv() {
 	os.Setenv("audio_chunk_queue", "audio_chunk_queue")
 	os.Setenv("video_queue", "video_queue")
 	os.Setenv("editing_video_queue", "editing_video_queue")
+	os.Setenv("MEDIA_BUCKET", "user-media")
 }

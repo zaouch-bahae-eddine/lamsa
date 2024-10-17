@@ -24,6 +24,11 @@ func (v *VideoRepo) GetVideoById(videoId int) (model.Videos, error) {
 	}
 	defer rows.Close()
 	var video model.Videos
-	rows.Next().Scan(&video.ID)
-
+	for rows.Next() {
+		err := rows.Scan(&video.ID, &video.AwsKey)
+		if err != nil {
+			return model.Videos{}, err
+		}
+	}
+	return video, nil
 }
