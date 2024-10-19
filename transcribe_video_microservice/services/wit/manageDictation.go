@@ -25,24 +25,21 @@ type WitManagerInterface interface {
 	SendDictationRequest(msg []byte) ([]byte, error)
 }
 
-type WitManager struct{}
+type WitManager struct {
+	repo repository.TranscriptionRepoInterface
+}
 
-func NewWit(repo repository.TranscriptionRepo) WitManagerInterface {
-	return &WitManager{}
+func NewWit(repo repository.TranscriptionRepoInterface) WitManagerInterface {
+	return &WitManager{
+		repo: repo,
+	}
 }
 
 /**
 *	the function send http request to wit api and return the response
 *	@msg []byte it must be queued message of audioChunk
 **/
-func (w *WitManager) SendDictationRequest(msg []byte) ([]byte, error) {
-	var audioChunk audio.AudioChunk
-	err := json.Unmarshal([]byte(msg), &audioChunk)
-	if err != nil {
-		fmt.Println("Error:", err)
-		return nil, err
-	}
-
+func (w *WitManager) SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, error) {
 	file, err := os.Open(audioChunk.ChunkPath)
 	if err != nil {
 		return nil, fmt.Errorf("error opening file: %w", err)
@@ -123,7 +120,7 @@ func (w *WitManager) DecodeWitReponse(bodyRes []byte) ([]byte, error) {
 	return jsonArray, nil
 }
 
-func insertChunckData(audioChunk audio.AudioChunk, data []byte) {
+func (w *WitManager) insertChunckData(audioChunk audio.AudioChunk, data []byte) {
 	err := w.repo.Create(&model.Transcription{
 		VideoID:    audioChunk.VideoID,
 		ChunkID:    audioChunk.ChunkID,

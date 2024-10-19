@@ -19,26 +19,28 @@ type AudioControllerInterface interface {
 }
 
 type AudioController struct {
-	rabbitmq *rabbitmq.RabbitMQ
-	videoRep *repository.VideoRepo
-	minio    *minio.MinioService
+	rabbitmq     rabbitmq.RabbitMQInterface
+	videoRep     repository.VideoRepoInterface
+	minio        minio.MinioServiceInterface
+	audioService audio.AudioManagerInterface
 }
 
 type VideoTranscriptionReq struct {
 	corelationId int
 	videoId      int
+	language     string
 }
 
-func NewAudioController(rmq *rabbitmq.RabbitMQ, videoRepo *repository.VideoRepo, minioService *minio.MinioService) AudioControllerInterface {
+func NewAudioController(rmq rabbitmq.RabbitMQInterface, videoRepo repository.VideoRepoInterface, minioService minio.MinioServiceInterface) AudioControllerInterface {
 	return &AudioController{
-		rabbitmq: rmq,
-		videoRep: videoRepo,
-		minio:    minioService,
+		rabbitmq:     rmq,
+		videoRep:     videoRepo,
+		minio:        minioService,
+		audioService: audio.NewAudioManager(rmq),
 	}
 }
 
 func (a *AudioController) VideoToChunkedAudios() {
-
 	//Listen to the queue orchester_req_video_transcribe_queue
 	err := a.rabbitmq.ConnectToQueue()
 	if err != nil {
@@ -74,11 +76,14 @@ func (a *AudioController) ChunkProcess(msg []byte) error {
 
 	//Convert the video to audio
 	mainAudioPath := videoPath + ".wav"
-	_, err = audio.ExtractAudioFromLocal(videoPath, mainAudioPath)
+	_, err = a.audioService.ExtractAudioFromLocal(videoPath, mainAudioPath)
 	if err != nil {
 		return fmt.Errorf("Extracting audio error:", err)
 	}
 
 	//Chunk the audio
-	err = audio.ChunkAudio(mainAudioPath, CHUNKS_DIR)
+	err = a.audioService.ChunkAudio(mainAudioPath, CHUNKS_DIR, video.ID, 60*4)
+	if err != nil {
+		return fmt.Errorf("Chunking audio error:", err)
+	}
 }

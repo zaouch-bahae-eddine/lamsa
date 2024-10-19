@@ -5,7 +5,7 @@ import (
 	"transcribe_video_microservice/db/model"
 )
 
-type TranscriptionRepo interface {
+type TranscriptionRepoInterface interface {
 	Create(transcription *model.Transcription) error
 }
 
@@ -13,7 +13,7 @@ type transcriptionRepo struct {
 	db *sql.DB
 }
 
-func NewTranscriptionRepo(db *sql.DB) TranscriptionRepo {
+func NewTranscriptionRepo(db *sql.DB) TranscriptionRepoInterface {
 	return &transcriptionRepo{db: db}
 }
 

@@ -19,14 +19,31 @@ const MAX_ENERGY_THRESHOLD = 0.1  // 10% of the max energy
 const WHITE_NOISE_DURATION = 0.25 // 250ms
 const SAMPLE_RATE = 44100
 
+type AudioManagerInterface interface {
+	ExtractAudioFromLocal(videoFile string, outputAudio string) (string, error)
+	LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error)
+	ChunkAudio(mainAudioPath string, chunksPath string, videoId int, lang string, chunkDuration float64) error
+}
+
+type AudioManager struct {
+	rabbitmq rabbitmq.RabbitMQInterface
+}
+
+func NewAudioManager(rmq rabbitmq.RabbitMQInterface) AudioManagerInterface {
+	return &AudioManager{
+		rabbitmq: rmq,
+	}
+}
+
 type AudioChunk struct {
 	VideoID    int
 	ChunkID    int
 	ChunkPath  string
 	TotalChunk int
+	Lang       string
 }
 
-func whiteNoise() []int {
+func (a *AudioManager) whiteNoise() []int {
 	whiteNoiseArray := make([]int, WHITE_NOISE_DURATION*SAMPLE_RATE)
 	for i := 0; i < len(whiteNoiseArray); i++ {
 		whiteNoiseArray[i] = 0
@@ -35,7 +52,7 @@ func whiteNoise() []int {
 }
 
 // Extract audio from video using FFmpeg
-func ExtractAudioFromLocal(videoFile string, outputAudio string) (string, error) {
+func (a *AudioManager) ExtractAudioFromLocal(videoFile string, outputAudio string) (string, error) {
 	var stderr bytes.Buffer
 
 	cmd := exec.Command("ffmpeg", "-i", videoFile, "-ac", "1", "-vn", "-ar", fmt.Sprintf("%d", SAMPLE_RATE), "-sample_fmt", "s16", outputAudio)
@@ -50,7 +67,7 @@ func ExtractAudioFromLocal(videoFile string, outputAudio string) (string, error)
 
 // TODO: extract audio from minio object (video)
 
-func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
+func (a *AudioManager) LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 	file, err := os.Open(audioFile)
 	if err != nil {
 		log.Fatalf("Error opening audio file: %v", err)
@@ -75,10 +92,15 @@ func LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error) {
 
 // chunk audio on silent moment, add white noise in start and end
 // call save method for each chunk
-func ChunkAudio(buf *audio.IntBuffer, videoId int, chunkDuration float64) {
-	silenceThreshold := calculateThresholdSilence(buf, SAMPLE_RATE)
+func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, videoId int, lang string, chunkDuration float64) error {
+	buf, err := a.LoadAudioDataFromLocal(mainAudioPath)
+	if err != nil {
+		return fmt.Errorf("error loading audio data: %v", err)
+	}
+
+	silenceThreshold := a.calculateThresholdSilence(buf, SAMPLE_RATE)
 	silenceDuration := 0.25
-	white := whiteNoise()
+	white := a.whiteNoise()
 
 	samplesPerChunk := int(chunkDuration * float64(SAMPLE_RATE))
 	samplesPerSilence := int(silenceDuration * float64(SAMPLE_RATE))
@@ -86,19 +108,20 @@ func ChunkAudio(buf *audio.IntBuffer, videoId int, chunkDuration float64) {
 	currentChunk := &audio.IntBuffer{}
 	silenceChunk := &audio.IntBuffer{}
 	chunkId := 0
+
 	for i := 0; i < len(buf.Data); i++ {
 		if len(currentChunk.Data) < samplesPerChunk {
 			currentChunk.Data = append(currentChunk.Data, buf.Data[i])
 			continue
 		}
 
-		if isSilent(buf.Data[i], silenceThreshold) {
+		if a.isSilent(buf.Data[i], silenceThreshold) {
 			silenceChunk.Data = append(silenceChunk.Data, buf.Data[i])
 			if len(silenceChunk.Data) >= samplesPerSilence {
 				currentChunk.Data = append(white, currentChunk.Data...)
 				currentChunk.Data = append(currentChunk.Data, white...)
 				chunkId++
-				saveChunk(currentChunk, videoId, chunkId, totalChunks)
+				a.saveChunk(chunksPath, currentChunk, videoId, chunkId, lang, totalChunks)
 				currentChunk = &audio.IntBuffer{}
 				silenceChunk = &audio.IntBuffer{}
 			}
@@ -116,19 +139,19 @@ func ChunkAudio(buf *audio.IntBuffer, videoId int, chunkDuration float64) {
 		chunkId++
 		currentChunk.Data = append(white, currentChunk.Data...)
 		currentChunk.Data = append(currentChunk.Data, white...)
-		saveChunk(currentChunk, videoId, chunkId, totalChunks)
+		a.saveChunk(chunksPath, currentChunk, videoId, chunkId, lang, totalChunks)
 	}
+	return nil
 }
 
-func isSilent(sample int, silenceThreshold int) bool {
+func (a *AudioManager) isSilent(sample int, silenceThreshold int) bool {
 	return math.Abs(float64(sample)) < float64(silenceThreshold)
 }
 
 // Save chunk to disk
 // AND publish chunk to RabbitMQ
-func saveChunk(chunk *audio.IntBuffer, videoId int, chunkId int, totalChunk int) {
-	// TODO: update chunk filename
-	filename := fmt.Sprintf("./tmp/labo/a/shancks/chunk-%d.wav", chunkId)
+func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, videoId int, chunkId int, lang string, totalChunk int) {
+	filename := fmt.Sprintf("%s/%d-chunk-%d.wav", chunksPath, videoId, chunkId)
 
 	chunk.Format = &audio.Format{
 		NumChannels: 1,
@@ -148,15 +171,16 @@ func saveChunk(chunk *audio.IntBuffer, videoId int, chunkId int, totalChunk int)
 		log.Printf("Error closing chunk file: %v", err)
 	}
 
-	publishChunkToRabbitMQ(&AudioChunk{
+	a.publishChunkToRabbitMQ(&AudioChunk{
 		VideoID:    videoId,
 		ChunkPath:  filename,
 		ChunkID:    chunkId,
 		TotalChunk: totalChunk,
+		Lang:       lang,
 	})
 }
 
-func calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
+func (a *AudioManager) calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
 	sum := 0
 	for i := start; i < end; i++ {
 		sum += audioBuffer.Data[i] * audioBuffer.Data[i]
@@ -164,7 +188,7 @@ func calculateRMS(audioBuffer *audio.IntBuffer, start int, end int) float64 {
 	return math.Sqrt(float64(sum) / float64(end-start))
 }
 
-func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int {
+func (a *AudioManager) calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int {
 	frameSize := int(float64(sampleRate) * FRAME_SIZE) // 20ms
 	maxEnergy := 0.0
 	// Calculate RMS of the audio buffer
@@ -174,7 +198,7 @@ func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int
 		if end > len(audioBuffer.Data) {
 			end = len(audioBuffer.Data)
 		}
-		rms := calculateRMS(audioBuffer, start, end)
+		rms := a.calculateRMS(audioBuffer, start, end)
 		if maxEnergy < rms {
 			maxEnergy = rms
 		}
@@ -182,12 +206,12 @@ func calculateThresholdSilence(audioBuffer *audio.IntBuffer, sampleRate int) int
 	return int(maxEnergy * 0.1)
 }
 
-func publishChunkToRabbitMQ(chunk *AudioChunk) error {
+func (a *AudioManager) publishChunkToRabbitMQ(chunk *AudioChunk) error {
 
 	msg, err := json.Marshal(chunk)
 	if err != nil {
 		log.Printf("Error marshalling chunk: %v", err)
 		return err
 	}
-	return rabbitmq.Publisher(string(msg), os.Getenv("audio_chunk_queue"))
+	return a.rabbitmq.Publisher(string(msg), os.Getenv("audio_chunk_queue"))
 }

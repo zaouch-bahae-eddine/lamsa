@@ -1,4 +1,4 @@
-package wit
+package controllers
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 	"transcribe_video_microservice/db/repository"
 	"transcribe_video_microservice/services/audio"
 	"transcribe_video_microservice/services/rabbitmq"
+	"transcribe_video_microservice/services/wit"
 )
 
 const (
@@ -22,8 +23,49 @@ const (
 	API_URL     = "https://api.wit.ai/dictation?v=20240304"
 )
 
-type WitManager interface {
-	TranscribeAudios() error
+
+type TranscriberControllerInterface interface {
+	TranscribeChunks()
+}
+
+type TranscriberController struct {
+	rabbitmq rabbitmq.RabbitMQInterface
+	repo     repository.TranscriptionRepoInterface
+	wit 	WitManagerInterface
+}
+
+func NewTranscriberController(repo repository.TranscriptionRepoInterface, rabbitmq rabbitmq.RabbitMQInterface) TranscriberControllerInterface {
+	return &TranscriberController{
+		rabbitmq: rabbitmq,
+		repo: repo,
+		wit: wit.NewWit(repo),
+	}
+}
+
+func (t *TranscriberController) TranscribeChunks() {
+	err := t.rabbitmq.ConnectToQueue()
+	if err != nil {
+		//log error
+		log.Printf("error: %v", err)
+	}
+	defer t.rabbitmq.Close()
+	
+	err := t.rabbitmq.Consume(t.processChunk, os.Getenv("audio_chunk_queue"), 10, 150)
+	if err != nil {
+		log.Println("ERROR FROM LISTEN TO QUEUE", err)
+	}
+}
+
+func (t *TranscriberController) processChunk(msg []byte) error {
+	var audioChunk audio.AudioChunk
+	err := json.Unmarshal([]byte(msg), &audioChunk)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
+
+	
+
 }
 
 type witManager struct {
