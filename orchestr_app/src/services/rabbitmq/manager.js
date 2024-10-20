@@ -67,7 +67,7 @@ class RabbitMQManager {
         }
 
         try {
-            await this.channel.assertQueue(queue, { durable: false });
+            await this.channel.assertQueue(queue, { durable: true });
             this.channel.sendToQueue(queue, Buffer.from(JSON.stringify(message)));
             console.log(`Message sent to queue ${queue}: ${message}`);
         } catch (error) {
@@ -82,9 +82,9 @@ class RabbitMQManager {
         }
 
         try {
-            await this.channel.assertQueue(queue, { durable: false });
+            await this.channel.assertQueue(queue, { durable: true });
 
-            const { consumerTag } = this.channel.consume(queue, (msg) => {
+            const { consumerTag } = await this.channel.consume(queue, (msg) => {
                 if (msg !== null) {
                     const content = msg.content.toString();
                     if (!correlationId || msg.properties.correlationId === correlationId) {

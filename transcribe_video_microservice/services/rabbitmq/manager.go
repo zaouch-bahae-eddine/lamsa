@@ -95,18 +95,18 @@ func (mq *RabbitMQ) Close() {
 
 // Function to connect and listen to the RabbitMQ queue
 func (mq *RabbitMQ) Consume(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error {
-	log.Print("Listening to queue", queueName)
+	log.Print("Listening to queue: ", queueName)
 
 	q, err := mq.Ch.QueueDeclare(
 		queueName, // Name of the queue
 		true,      // Durable
 		false,     // Delete when unused
-		true,      // Exclusive
+		false,     // Exclusive
 		false,     // No-wait
 		nil,       // Arguments
 	)
 	if err != nil {
-		log.Fatalf("Failed to declare a queue: %v", err)
+		log.Fatalf("Failed to declare a queue (%s): %v", queueName, err)
 		return err
 	}
 
@@ -114,7 +114,7 @@ func (mq *RabbitMQ) Consume(processingQueueMessage func([]byte) error, queueName
 		q.Name, // Queue name
 		"",     // Consumer
 		false,  // Auto-ack
-		true,   // Exclusive
+		false,  // Exclusive
 		false,  // No-local
 		false,  // No-wait
 		nil,    // Args
@@ -177,7 +177,7 @@ func (mq *RabbitMQ) Consume(processingQueueMessage func([]byte) error, queueName
 
 func (mq *RabbitMQ) Publisher(message string, queueName string) error {
 	// Declare a queue
-	q, err := mq.Ch.QueueDeclare(
+	q, err := mq.Ch.QueueDeclarePassive(
 		queueName, // queue name
 		true,      // durable
 		false,     // delete when unused

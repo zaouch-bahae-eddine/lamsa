@@ -44,8 +44,10 @@ class VideoController {
             // Save video metadata to database
             const video = await videoRepository.create(uploadResult.fileName, 1, req.file.filename);
             
+            console.log('Video uploaded:', req.body.language, video);
+            
             // push message to RabbitMQ
-            await this.queueManager.publishMessage('video-transcription', JSON.stringify({ videoId: video.id, videoLanguage: req.body.language }));
+            await this.transcribeVideo(video.id,  req.body.language);
             res.json({
                 message: 'Video uploaded successfully',
                 filename: uploadResult.fileName,
@@ -100,7 +102,7 @@ class VideoController {
         try {
             const correlationId = uuidv4();
             
-            await this.queueManager.publishMessage('video-transcription', JSON.stringify({ videoId, videoLanguage, correlationId }));
+            await this.queueManager.publishMessage('orchester_req_video_transcribe_queue', JSON.stringify({ videoId, videoLanguage, correlationId }));
 
             const resultPromise = new Promise((resolve, reject) => {
                 const timeout = setTimeout(() => {

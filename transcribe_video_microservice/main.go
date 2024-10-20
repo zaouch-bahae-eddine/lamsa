@@ -27,7 +27,12 @@ func main() {
 
 	// rabbitmq connection
 	rabbitmq := rabbitmq.NewRabbitMQ()
-	if rabbitmq != nil {
+	if rabbitmq == nil {
+		log.Fatalf("Error connecting to RabbitMQ: %v", err)
+		return
+	}
+	err = rabbitmq.ConnectToQueue()
+	if err != nil {
 		log.Fatalf("Error connecting to RabbitMQ: %v", err)
 		return
 	}
@@ -47,15 +52,18 @@ func main() {
 	})
 
 	// start listening and processing video to audio chunks
-	controllers.NewAudioController(
+	go controllers.NewAudioController(
 		rabbitmq,
 		videoRepo,
 		minioService,
 	).VideoToChunkedAudios()
 	// start listening and processing audio chunks to transcribe
-	controllers.NewTranscriberController(
+	go controllers.NewTranscriberController(
 		transcriptionRepo,
 		rabbitmq,
 		redisClient,
 	).TranscribeChunks()
+
+	// keep the service running
+	select {}
 }

@@ -19,6 +19,8 @@ func ImportEnv() {
 	os.Setenv("audio_chunk_queue", "audio_chunk_queue")
 	os.Setenv("video_queue", "video_queue")
 	os.Setenv("transcriber_req_video_editing_queue", "transcriber_req_video_editing_queue")
+	os.Setenv("orchester_req_video_transcribe_queue", "orchester_req_video_transcribe_queue")
+	os.Setenv("transcription_results", "transcription_results")
 
 	os.Setenv("MINIO_URL", "localhost:9000")
 	os.Setenv("MEDIA_BUCKET", "user-media")

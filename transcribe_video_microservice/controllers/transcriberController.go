@@ -92,7 +92,14 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 	}
 
 	if int(prcessedChunks) == audioChunk.TotalChunk {
+		jsonData, err := json.Marshal(audioChunk)
+		if err != nil {
+			log.Println("Error marshalling audio chunk:", err)
+			return err
+		}
+
 		t.rabbitmq.Publisher(fmt.Sprintf("%d", audioChunk.VideoID), os.Getenv("transcriber_req_video_editing_queue"))
+		t.rabbitmq.Publisher(string(jsonData), os.Getenv("transcription_results"))
 	}
 
 	err = os.Remove(audioChunk.ChunkPath)

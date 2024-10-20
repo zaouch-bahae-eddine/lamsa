@@ -22,7 +22,13 @@ const SAMPLE_RATE = 44100
 type AudioManagerInterface interface {
 	ExtractAudioFromLocal(videoFile string, outputAudio string) (string, error)
 	LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffer, error)
-	ChunkAudio(mainAudioPath string, chunksPath string, videoId int, lang string, chunkDuration float64) error
+	ChunkAudio(mainAudioPath string, chunksPath string, videoMetadata VideoTranscriptionReq, chunkDuration float64) error
+}
+
+type VideoTranscriptionReq struct {
+	CorrelationId string `json:"correlationId"`
+	VideoId       int    `json:"videoId"`
+	Language      string `json:"videoLanguage"`
 }
 
 type AudioManager struct {
@@ -36,11 +42,12 @@ func NewAudioManager(rmq rabbitmq.RabbitMQInterface) AudioManagerInterface {
 }
 
 type AudioChunk struct {
-	VideoID    int
-	ChunkID    int
-	ChunkPath  string
-	TotalChunk int
-	Lang       string
+	CorrelationId string
+	VideoID       int
+	ChunkID       int
+	ChunkPath     string
+	TotalChunk    int
+	Lang          string
 }
 
 func (a *AudioManager) whiteNoise() []int {
@@ -92,7 +99,7 @@ func (a *AudioManager) LoadAudioDataFromLocal(audioFile string) (*audio.IntBuffe
 
 // chunk audio on silent moment, add white noise in start and end
 // call save method for each chunk
-func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, videoId int, lang string, chunkDuration float64) error {
+func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, videoMetadata VideoTranscriptionReq, chunkDuration float64) error {
 	buf, err := a.LoadAudioDataFromLocal(mainAudioPath)
 	if err != nil {
 		return fmt.Errorf("error loading audio data: %v", err)
@@ -121,7 +128,7 @@ func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, video
 				currentChunk.Data = append(white, currentChunk.Data...)
 				currentChunk.Data = append(currentChunk.Data, white...)
 				chunkId++
-				a.saveChunk(chunksPath, currentChunk, videoId, chunkId, lang, totalChunks)
+				a.saveChunk(chunksPath, currentChunk, videoMetadata.VideoId, chunkId, videoMetadata.Language, totalChunks, videoMetadata.CorrelationId)
 				currentChunk = &audio.IntBuffer{}
 				silenceChunk = &audio.IntBuffer{}
 			}
@@ -139,7 +146,7 @@ func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, video
 		chunkId++
 		currentChunk.Data = append(white, currentChunk.Data...)
 		currentChunk.Data = append(currentChunk.Data, white...)
-		a.saveChunk(chunksPath, currentChunk, videoId, chunkId, lang, totalChunks)
+		a.saveChunk(chunksPath, currentChunk, videoMetadata.VideoId, chunkId, videoMetadata.Language, totalChunks, videoMetadata.CorrelationId)
 	}
 	return nil
 }
@@ -150,7 +157,7 @@ func (a *AudioManager) isSilent(sample int, silenceThreshold int) bool {
 
 // Save chunk to disk
 // AND publish chunk to RabbitMQ
-func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, videoId int, chunkId int, lang string, totalChunk int) {
+func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, videoId int, chunkId int, lang string, totalChunk int, correlationId string) {
 	filename := fmt.Sprintf("%s/%d-chunk-%d.wav", chunksPath, videoId, chunkId)
 
 	chunk.Format = &audio.Format{
@@ -172,11 +179,12 @@ func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, vide
 	}
 
 	a.publishChunkToRabbitMQ(&AudioChunk{
-		VideoID:    videoId,
-		ChunkPath:  filename,
-		ChunkID:    chunkId,
-		TotalChunk: totalChunk,
-		Lang:       lang,
+		CorrelationId: correlationId,
+		VideoID:       videoId,
+		ChunkPath:     filename,
+		ChunkID:       chunkId,
+		TotalChunk:    totalChunk,
+		Lang:          lang,
 	})
 }
 

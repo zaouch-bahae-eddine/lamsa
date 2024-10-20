@@ -3,7 +3,7 @@ const VideoController = require('../controllers/videoController');
 const multer = require('multer');
 const MinioVideoManager = require('../services/minio/manager');
 const path = require('path');
-
+const RabbitMQManager = require('../services/rabbitmq/manager');
 const storage = multer.diskStorage({
     destination: function (req, file, cb) {
         cb(null, 'uploads/') // Ensure this directory exists
@@ -37,7 +37,7 @@ async function setupRoutes() {
     });
 
     const rabbitMQ = new RabbitMQManager({
-        url: 'amqp://localhost'
+        url: 'amqp://admin:password@localhost:5672/'
     });
 
     await rabbitMQ.connect().catch((err) => {
