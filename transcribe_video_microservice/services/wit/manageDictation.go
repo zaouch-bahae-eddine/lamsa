@@ -9,10 +9,8 @@ import (
 	"net/http"
 	"os"
 	"time"
-	"transcribe_video_microservice/db/model"
 	"transcribe_video_microservice/db/repository"
 	"transcribe_video_microservice/services/audio"
-	"transcribe_video_microservice/services/rabbitmq"
 )
 
 const (
@@ -118,29 +116,4 @@ func (w *WitManager) DecodeWitReponse(bodyRes []byte) ([]byte, error) {
 	}
 
 	return jsonArray, nil
-}
-
-func (w *WitManager) insertChunckData(audioChunk audio.AudioChunk, data []byte) {
-	err := w.repo.Create(&model.Transcription{
-		VideoID:    audioChunk.VideoID,
-		ChunkID:    audioChunk.ChunkID,
-		Transcript: data,
-		Lang:       audioChunk.Lang,
-	})
-
-	if err != nil {
-		log.Println("Error saving transcription:", err)
-		return err
-	}
-
-	w.mutex.Lock()
-	w.chunkCount[audioChunk.VideoID]++
-	count := w.chunkCount[audioChunk.VideoID]
-	w.mutex.Unlock()
-
-	if count == audioChunk.TotalChunk {
-		rabbitmq.Publisher(fmt.Sprintf("%d", audioChunk.VideoID), os.Getenv("editing_video_queue"))
-	}
-
-	return nil
 }
