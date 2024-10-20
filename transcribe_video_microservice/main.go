@@ -4,39 +4,58 @@ import (
 	"log"
 	"os"
 	"transcribe_video_microservice/config"
+	"transcribe_video_microservice/controllers"
 	"transcribe_video_microservice/db"
 	"transcribe_video_microservice/db/repository"
-	"transcribe_video_microservice/services/audio"
-	"transcribe_video_microservice/services/wit"
+	"transcribe_video_microservice/services/minio"
+	"transcribe_video_microservice/services/rabbitmq"
+
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
+	//import env variables
 	config.ImportEnv()
-	config.ImportDbEnv()
-	// Extract audio from video
-	// videoFile := "./tmp/labo/v/video.mp4"
-	outputAudio := "./tmp/labo/a/audio.wav"
-	// filename, err := audio.ExtractAudioFromLocal(videoFile, outputAudio)
-	// log.Printf("Audio extracted successfully: %s", filename)
-	// if err != nil {
-	// 	log.Fatalf("Error extracting audio: %v", err)
-	// }
-
-	// Load audio data and chunk it
-	audioData, err := audio.LoadAudioDataFromLocal(outputAudio)
-	if err != nil {
-		log.Fatalf("Error loading audio data: %v", err)
-	}
-	videoID := 1
-	audio.ChunkAudio(audioData, videoID, 20)
 
 	//db connection
 	db, err := db.NewPostgresDB(os.Getenv("psqlInfo"))
 	if err != nil {
 		log.Fatalf("Error connecting to DB: %v", err)
 	}
+	videoRepo := repository.NewVideoRepo(db)
+	transcriptionRepo := repository.NewTranscriptionRepo(db)
 
-	repo := repository.NewTranscriptionRepo(db)
-	witManager := wit.NewWit(repo)
-	witManager.TranscribeAudios()
+	// rabbitmq connection
+	rabbitmq := rabbitmq.NewRabbitMQ()
+	if rabbitmq != nil {
+		log.Fatalf("Error connecting to RabbitMQ: %v", err)
+		return
+	}
+
+	// minio connection
+	minioService, err := minio.NewMinioService()
+	if err != nil {
+		log.Fatalf("Error connecting to Minio: %v", err)
+		return
+	}
+
+	// redis connection
+	redisClient := redis.NewClient(&redis.Options{
+		Addr:     os.Getenv("REDIS_URL"),
+		Password: os.Getenv("REDIS_PASSWORD"),
+		DB:       0,
+	})
+
+	// start listening and processing video to audio chunks
+	controllers.NewAudioController(
+		rabbitmq,
+		videoRepo,
+		minioService,
+	).VideoToChunkedAudios()
+	// start listening and processing audio chunks to transcribe
+	controllers.NewTranscriberController(
+		transcriptionRepo,
+		rabbitmq,
+		redisClient,
+	).TranscribeChunks()
 }

@@ -20,8 +20,8 @@ type MinioService struct {
 
 // Initialize MinIO client
 func NewMinioService() (MinioServiceInterface, error) {
-	minioClient, err := minio.New("localhost:9000", &minio.Options{
-		Creds:  credentials.NewStaticV4("minioadmin", "minioadmin", ""),
+	minioClient, err := minio.New(os.Getenv("MINIO_URL"), &minio.Options{
+		Creds:  credentials.NewStaticV4(os.Getenv("MINIO_USER_NAME"), os.Getenv("MINIO_PASSWORD"), ""),
 		Secure: false,
 	})
 	if err != nil {

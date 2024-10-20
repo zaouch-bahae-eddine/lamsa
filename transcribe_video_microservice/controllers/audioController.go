@@ -81,9 +81,13 @@ func (a *AudioController) ChunkProcess(msg []byte) error {
 		return fmt.Errorf("Extracting audio error:", err)
 	}
 
-	//Chunk the audio
+	//Chunk the audio into 4 minutes
+	// save file locally
+	// publish the audio chunks to the queue audio_chunk_queue
 	err = a.audioService.ChunkAudio(mainAudioPath, CHUNKS_DIR, video.ID, 60*4)
 	if err != nil {
 		return fmt.Errorf("Chunking audio error:", err)
 	}
+
+	return nil
 }

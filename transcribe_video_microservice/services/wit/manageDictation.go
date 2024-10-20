@@ -71,7 +71,7 @@ func (w *WitManager) sendRequest(fileContent []byte, audioChunk audio.AudioChunk
 	}
 
 	req.Header = http.Header{
-		"Authorization":     {fmt.Sprintf("Bearer %s", BearerFromLang(audioChunk.Lang))},
+		"Authorization":     {"Bearer " + BearerFromLang(audioChunk.Lang)},
 		"Content-Type":      {"audio/wav"},
 		"Transfer-Encoding": {"chunked"},
 	}

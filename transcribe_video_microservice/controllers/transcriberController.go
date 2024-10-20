@@ -92,7 +92,7 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 	}
 
 	if int(prcessedChunks) == audioChunk.TotalChunk {
-		t.rabbitmq.Publisher(fmt.Sprintf("%d", audioChunk.VideoID), os.Getenv("editing_video_queue"))
+		t.rabbitmq.Publisher(fmt.Sprintf("%d", audioChunk.VideoID), os.Getenv("transcriber_req_video_editing_queue"))
 	}
 
 	err = os.Remove(audioChunk.ChunkPath)
