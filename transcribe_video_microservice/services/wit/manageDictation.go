@@ -22,7 +22,7 @@ const (
 )
 
 type WitManagerInterface interface {
-	SendDictationRequest(msg []byte) ([]byte, error)
+	SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, error)
 }
 
 type WitManager struct {
@@ -37,7 +37,7 @@ func NewWit(repo repository.TranscriptionRepoInterface) WitManagerInterface {
 
 /**
 *	the function send http request to wit api and return the response
-*	@msg []byte it must be queued message of audioChunk
+*	@audioChunk audio.AudioChunk it must be queued message of audioChunk
 **/
 func (w *WitManager) SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, error) {
 	file, err := os.Open(audioChunk.ChunkPath)

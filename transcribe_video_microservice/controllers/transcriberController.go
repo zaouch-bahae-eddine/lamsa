@@ -28,20 +28,20 @@ type TranscriberControllerInterface interface {
 }
 
 type TranscriberController struct {
-	rabbitmq    rabbitmq.RabbitMQInterface
-	repo        repository.TranscriptionRepoInterface
-	wit         WitManagerInterface
-	redisClient *redis.Client
-	ctx         context.Context
+	rabbitmq        rabbitmq.RabbitMQInterface
+	repoTranscriber repository.TranscriptionRepoInterface
+	wit             wit.WitManagerInterface
+	redisClient     *redis.Client
+	ctx             context.Context
 }
 
 func NewTranscriberController(repo repository.TranscriptionRepoInterface, rabbitmq rabbitmq.RabbitMQInterface, redisClient *redis.Client) TranscriberControllerInterface {
 	return &TranscriberController{
-		rabbitmq:    rabbitmq,
-		repo:        repo,
-		wit:         wit.NewWit(repo),
-		redisClient: redisClient,
-		ctx:         context.Background(),
+		rabbitmq:        rabbitmq,
+		repoTranscriber: repo,
+		wit:             wit.NewWit(repo),
+		redisClient:     redisClient,
+		ctx:             context.Background(),
 	}
 }
 
@@ -53,7 +53,7 @@ func (t *TranscriberController) TranscribeChunks() {
 	}
 	defer t.rabbitmq.Close()
 
-	err := t.rabbitmq.Consume(t.processChunk, os.Getenv("audio_chunk_queue"), 10, 150)
+	err = t.rabbitmq.Consume(t.processChunk, os.Getenv("audio_chunk_queue"), 10, 150)
 	if err != nil {
 		log.Println("ERROR FROM LISTEN TO QUEUE", err)
 	}
@@ -98,7 +98,7 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 		return fmt.Errorf("error converting objects to JSON array: %w", err)
 	}
 
-	err = w.repo.Create(&model.Transcription{
+	err = t.repoTranscriber.Create(&model.Transcription{
 		VideoID:    audioChunk.VideoID,
 		ChunkID:    audioChunk.ChunkID,
 		Transcript: jsonArray,
