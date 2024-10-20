@@ -22,6 +22,11 @@ type RabbitMQ struct {
 	done chan bool
 }
 
+type ErrorMsg struct {
+	correlationID string
+	Msg           string
+}
+
 func NewRabbitMQ() RabbitMQInterface {
 	return &RabbitMQ{
 		done: make(chan bool),
@@ -152,7 +157,8 @@ func (mq *RabbitMQ) Consume(processingQueueMessage func([]byte) error, queueName
 				}
 
 				log.Printf("Received a message: %s", msg.Body)
-				processingQueueMessage(msg.Body) // Pass the video filename or metadata for processing
+				err = processingQueueMessage(msg.Body) // Pass the video filename or metadata for processing
+				// TODO: Handle error
 
 				// Acknowledge the message
 				if err := msg.Ack(false); err != nil {
