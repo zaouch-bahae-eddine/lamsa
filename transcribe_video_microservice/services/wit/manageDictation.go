@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"time"
-	"transcribe_video_microservice/db/repository"
 	"transcribe_video_microservice/services/audio"
 )
 
@@ -23,14 +22,10 @@ type WitManagerInterface interface {
 	SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, error)
 }
 
-type WitManager struct {
-	repo repository.TranscriptionRepoInterface
-}
+type WitManager struct{}
 
-func NewWit(repo repository.TranscriptionRepoInterface) WitManagerInterface {
-	return &WitManager{
-		repo: repo,
-	}
+func NewWit() WitManagerInterface {
+	return &WitManager{}
 }
 
 /**
@@ -51,6 +46,10 @@ func (w *WitManager) SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, 
 
 	for attempt := 0; attempt < MAX_RETRIES; attempt++ {
 		res, err := w.sendRequest(fileContent, audioChunk)
+		if err != nil {
+			log.Printf("Attempt %d failed: %v", attempt+1, err)
+		}
+
 		formatData, err := w.DecodeWitReponse(res)
 		if err == nil {
 			log.Println("File uploaded successfully")
@@ -62,7 +61,7 @@ func (w *WitManager) SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, 
 		log.Printf("Retrying in %v...", delay)
 		time.Sleep(delay)
 	}
-	return nil, fmt.Errorf("Request Blocked after %d tries for the audio chunk %v", MAX_RETRIES, audioChunk)
+	return nil, fmt.Errorf("request Blocked after %d tries for the audio chunk %v", MAX_RETRIES, audioChunk)
 }
 
 func (w *WitManager) sendRequest(fileContent []byte, audioChunk audio.AudioChunk) ([]byte, error) {
@@ -101,12 +100,19 @@ func (w *WitManager) DecodeWitReponse(bodyRes []byte) ([]byte, error) {
 	var jsonObjects []json.RawMessage
 	decoder := json.NewDecoder(bytes.NewReader(bodyRes))
 	for decoder.More() {
-		var obj json.RawMessage
+		var obj map[string]interface{}
 		if err := decoder.Decode(&obj); err != nil {
 			return nil, fmt.Errorf("error parsing JSON object: %w", err)
 		}
-		log.Printf("data %v", obj)
-		jsonObjects = append(jsonObjects, obj)
+
+		isFinal, notExists := obj["is_final"]
+		if !notExists || isFinal == true {
+			jsonObj, err := json.Marshal(obj)
+			if err != nil {
+				return nil, fmt.Errorf("error converting object to JSON: %w", err)
+			}
+			jsonObjects = append(jsonObjects, jsonObj)
+		}
 	}
 
 	// Convert the array of objects to JSON
@@ -114,6 +120,5 @@ func (w *WitManager) DecodeWitReponse(bodyRes []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("error converting objects to JSON array: %w", err)
 	}
-
 	return jsonArray, nil
 }

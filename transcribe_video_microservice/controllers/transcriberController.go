@@ -1,7 +1,6 @@
 package controllers
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,12 +14,6 @@ import (
 	"transcribe_video_microservice/services/wit"
 
 	"github.com/redis/go-redis/v9"
-)
-
-const (
-	MAX_RETRIES = 5
-	BASE_DELAY  = 1 * time.Second
-	API_URL     = "https://api.wit.ai/dictation?v=20240304"
 )
 
 type TranscriberControllerInterface interface {
@@ -39,7 +32,7 @@ func NewTranscriberController(repo repository.TranscriptionRepoInterface, rabbit
 	return &TranscriberController{
 		rabbitmq:        rabbitmq,
 		repoTranscriber: repo,
-		wit:             wit.NewWit(repo),
+		wit:             wit.NewWit(),
 		redisClient:     redisClient,
 		ctx:             context.Background(),
 	}
@@ -67,47 +60,23 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 		return err
 	}
 
-	res, err := t.wit.SendDictationRequest(audioChunk)
+	transcription, err := t.wit.SendDictationRequest(audioChunk)
 	if err != nil {
 		fmt.Println("Error:", err)
 		return err
 	}
 
-	// Parse multiple JSON objects
-	var jsonObjects []json.RawMessage
-	decoder := json.NewDecoder(bytes.NewReader(res))
-	for decoder.More() {
-		var obj map[string]interface{}
-		if err := decoder.Decode(&obj); err != nil {
-			return fmt.Errorf("error parsing JSON object: %w", err)
-		}
-
-		isFinal, notExists := obj["is_final"]
-		if !notExists || isFinal == true {
-			jsonObj, err := json.Marshal(obj)
-			if err != nil {
-				return fmt.Errorf("error converting object to JSON: %w", err)
-			}
-			jsonObjects = append(jsonObjects, jsonObj)
-		}
-	}
-
-	// Convert the array of objects to JSON
-	jsonArray, err := json.Marshal(jsonObjects)
-	if err != nil {
-		return fmt.Errorf("error converting objects to JSON array: %w", err)
-	}
-
 	err = t.repoTranscriber.Create(&model.Transcription{
 		VideoID:    audioChunk.VideoID,
 		ChunkID:    audioChunk.ChunkID,
-		Transcript: jsonArray,
+		Transcript: transcription,
 		Lang:       audioChunk.Lang,
 	})
 	if err != nil {
 		log.Println("Error saving transcription:", err)
 		return err
 	}
+
 	prcessedChunks, err := t.redisClient.Incr(t.ctx, "video-"+string(audioChunk.VideoID)).Result()
 	if err != nil {
 		log.Println("Error incrementing processed chunks:", err)
@@ -115,7 +84,7 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 	}
 
 	if prcessedChunks == 1 {
-		err = t.redisClient.Expire(t.ctx, "video-"+string(audioChunk.VideoID), 1*time.Hour).Err()
+		err = t.redisClient.Expire(t.ctx, "video-"+string(audioChunk.VideoID), 5*time.Minute).Err()
 		if err != nil {
 			log.Println("Error setting expiration for processed chunks:", err)
 			return err
@@ -124,6 +93,11 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 
 	if int(prcessedChunks) == audioChunk.TotalChunk {
 		t.rabbitmq.Publisher(fmt.Sprintf("%d", audioChunk.VideoID), os.Getenv("editing_video_queue"))
+	}
+
+	err = os.Remove(audioChunk.ChunkPath)
+	if err != nil {
+		log.Println("Error deleting audio chunk:", err)
 	}
 
 	return nil

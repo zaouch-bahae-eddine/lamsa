@@ -83,6 +83,7 @@ func (mq *RabbitMQ) handleReconnect() {
 }
 
 func (mq *RabbitMQ) Close() {
+	log.Printf("Closing RabbitMQ connection")
 	if mq.Ch != nil {
 		mq.Ch.Close()
 	}
