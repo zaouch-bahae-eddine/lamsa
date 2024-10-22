@@ -14,6 +14,7 @@ type RabbitMQInterface interface {
 	Close()
 	Consume(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error
 	Publisher(message string, queueName string) error
+	DeclareQueue(queueName string) error
 }
 
 type RabbitMQ struct {
@@ -96,14 +97,13 @@ func (mq *RabbitMQ) Close() {
 // Function to connect and listen to the RabbitMQ queue
 func (mq *RabbitMQ) Consume(processingQueueMessage func([]byte) error, queueName string, numberWorker int, processPerMin int) error {
 	log.Print("Listening to queue: ", queueName)
-
-	q, err := mq.Ch.QueueDeclare(
-		queueName, // Name of the queue
-		true,      // Durable
-		false,     // Delete when unused
-		false,     // Exclusive
-		false,     // No-wait
-		nil,       // Arguments
+	q, err := mq.Ch.QueueDeclarePassive(
+		queueName, // queue name
+		true,      // durable
+		false,     // delete when unused
+		false,     // exclusive
+		false,     // no-wait
+		nil,       // arguments
 	)
 	if err != nil {
 		log.Fatalf("Failed to declare a queue (%s): %v", queueName, err)
@@ -186,7 +186,7 @@ func (mq *RabbitMQ) Publisher(message string, queueName string) error {
 		nil,       // arguments
 	)
 	if err != nil {
-		log.Fatalf("Failed to declare a queue: %v", err)
+		log.Fatalf("Failed to declare a queue (%s): %v", queueName, err)
 		return err
 	}
 
@@ -201,6 +201,22 @@ func (mq *RabbitMQ) Publisher(message string, queueName string) error {
 		})
 	if err != nil {
 		log.Fatalf("Failed to publish a message: %v", err)
+		return err
+	}
+	return nil
+}
+
+func (mq *RabbitMQ) DeclareQueue(queueName string) error {
+	_, err := mq.Ch.QueueDeclare(
+		queueName, // Name of the queue
+		true,      // Durable
+		false,     // Delete when unused
+		false,     // Exclusive
+		false,     // No-wait
+		nil,       // Arguments
+	)
+	if err != nil {
+		log.Fatalf("Failed to declare a queue (%s): %v", queueName, err)
 		return err
 	}
 	return nil

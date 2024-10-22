@@ -105,8 +105,8 @@ func (w *WitManager) DecodeWitReponse(bodyRes []byte) ([]byte, error) {
 			return nil, fmt.Errorf("error parsing JSON object: %w", err)
 		}
 
-		isFinal, notExists := obj["is_final"]
-		if !notExists || isFinal == true {
+		isFinal := obj["is_final"]
+		if isFinal == true {
 			jsonObj, err := json.Marshal(obj)
 			if err != nil {
 				return nil, fmt.Errorf("error converting object to JSON: %w", err)

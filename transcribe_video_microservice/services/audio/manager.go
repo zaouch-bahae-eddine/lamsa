@@ -26,9 +26,9 @@ type AudioManagerInterface interface {
 }
 
 type VideoTranscriptionReq struct {
-	CorrelationId string `json:"correlationId"`
 	VideoId       int    `json:"videoId"`
 	Language      string `json:"videoLanguage"`
+	CorrelationId string `json:"correlationId"`
 }
 
 type AudioManager struct {
@@ -110,8 +110,12 @@ func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, video
 	white := a.whiteNoise()
 
 	samplesPerChunk := int(chunkDuration * float64(SAMPLE_RATE))
+	log.Println("Samples per chunk: ", samplesPerChunk, "bufer length: ", len(buf.Data))
 	samplesPerSilence := int(silenceDuration * float64(SAMPLE_RATE))
 	totalChunks := len(buf.Data) / samplesPerChunk
+	if totalChunks == 0 {
+		totalChunks = 1
+	}
 	currentChunk := &audio.IntBuffer{}
 	silenceChunk := &audio.IntBuffer{}
 	chunkId := 0

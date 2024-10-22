@@ -25,6 +25,12 @@ type AudioController struct {
 	audioService audio.AudioManagerInterface
 }
 
+type VideoTranscriptionReqT struct {
+	VideoId       int    `json:"videoId"`
+	Language      string `json:"videoLanguage"`
+	CorrelationId string `json:"correlationId"`
+}
+
 func NewAudioController(rmq rabbitmq.RabbitMQInterface, videoRepo repository.VideoRepoInterface, minioService minio.MinioServiceInterface) AudioControllerInterface {
 	return &AudioController{
 		rabbitmq:     rmq,
@@ -47,8 +53,15 @@ func (a *AudioController) VideoToChunkedAudios() {
 }
 
 func (a *AudioController) ChunkProcess(msg []byte) error {
+	var data string
+	err := json.Unmarshal(msg, &data)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
+
 	var reqData audio.VideoTranscriptionReq
-	err := json.Unmarshal([]byte(msg), &reqData)
+	err = json.Unmarshal([]byte(data), &reqData)
 	if err != nil {
 		fmt.Println("Error:", err)
 		return err

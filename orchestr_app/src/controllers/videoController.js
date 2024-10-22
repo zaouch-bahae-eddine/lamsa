@@ -30,7 +30,7 @@ class VideoController {
         if (!req.file) {
             return res.status(400).send('No video file uploaded.');
         }
-      
+
         try {
             // Read file from disk
             const fileBuffer = await fs.readFile(req.file.path);
@@ -53,7 +53,7 @@ class VideoController {
                 filename: uploadResult.fileName,
                 url: url
             });
-      
+
         } catch (error) {
             console.error('Error uploading video:', error);
             if (uploadResult && uploadResult.fileName) {
@@ -108,9 +108,10 @@ class VideoController {
                 const timeout = setTimeout(() => {
                     this.queueManager.cancelConsumer(correlationId);
                     reject(new Error('Transcription timed out'));
-                }, 30000);
+                }, 300000);
 
-                this.queueManager.consumeMessages('transcription_results', (msg) => {
+                this.queueManager.consumeMessages('transcription_results_queue', (msg) => {
+                    console.log('[toto]Received message:', msg);
                     if (msg.correlationId === correlationId) {
                         clearTimeout(timeout);
                         this.queueManager.cancelConsumer(correlationId);

@@ -97,9 +97,9 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 			log.Println("Error marshalling audio chunk:", err)
 			return err
 		}
-
+		log.Println("All chunks processed. Sending to video editing queue")
 		t.rabbitmq.Publisher(fmt.Sprintf("%d", audioChunk.VideoID), os.Getenv("transcriber_req_video_editing_queue"))
-		t.rabbitmq.Publisher(string(jsonData), os.Getenv("transcription_results"))
+		t.rabbitmq.Publisher(string(jsonData), os.Getenv("transcription_results_queue"))
 	}
 
 	err = os.Remove(audioChunk.ChunkPath)

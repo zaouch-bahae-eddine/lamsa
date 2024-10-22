@@ -36,6 +36,11 @@ func main() {
 		log.Fatalf("Error connecting to RabbitMQ: %v", err)
 		return
 	}
+	// declare queues
+	rabbitmq.DeclareQueue(os.Getenv("orchester_req_video_transcribe_queue"))
+	rabbitmq.DeclareQueue(os.Getenv("audio_chunk_queue"))
+	rabbitmq.DeclareQueue(os.Getenv("transcriber_req_video_editing_queue"))
+	rabbitmq.DeclareQueue(os.Getenv("transcription_results_queue"))
 
 	// minio connection
 	minioService, err := minio.NewMinioService()
