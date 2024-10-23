@@ -2,3 +2,4 @@
 orchestr_app/s3/*
 */tmp
 */tmp/*
+*/uploads/*
