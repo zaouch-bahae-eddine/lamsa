@@ -53,6 +53,7 @@ func (t *TranscriberController) TranscribeChunks() {
 }
 
 func (t *TranscriberController) processChunk(msg []byte) error {
+	log.Println("Processing chunk")
 	var audioChunk audio.AudioChunk
 	err := json.Unmarshal([]byte(msg), &audioChunk)
 	if err != nil {

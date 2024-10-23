@@ -48,6 +48,10 @@ func (w *WitManager) SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, 
 		res, err := w.sendRequest(fileContent, audioChunk)
 		if err != nil {
 			log.Printf("Attempt %d failed: %v", attempt+1, err)
+			delay := BASE_DELAY * time.Duration(attempt+1)
+			log.Printf("Retrying in %v...", delay)
+			time.Sleep(delay)
+			continue
 		}
 
 		formatData, err := w.DecodeWitReponse(res)
@@ -55,11 +59,6 @@ func (w *WitManager) SendDictationRequest(audioChunk audio.AudioChunk) ([]byte, 
 			log.Println("File uploaded successfully")
 			return formatData, nil
 		}
-
-		log.Printf("Attempt %d failed: %v", attempt+1, err)
-		delay := BASE_DELAY * time.Duration(attempt+1)
-		log.Printf("Retrying in %v...", delay)
-		time.Sleep(delay)
 	}
 	return nil, fmt.Errorf("request Blocked after %d tries for the audio chunk %v", MAX_RETRIES, audioChunk)
 }
@@ -76,7 +75,7 @@ func (w *WitManager) sendRequest(fileContent []byte, audioChunk audio.AudioChunk
 		"Transfer-Encoding": {"chunked"},
 	}
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 60 * time.Second}
 	res, err := client.Do(req)
 
 	if err != nil {

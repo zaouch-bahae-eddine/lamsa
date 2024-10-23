@@ -112,7 +112,7 @@ class VideoController {
 
                 this.queueManager.consumeMessages('transcription_results_queue', (msg) => {
                     console.log('[toto]Received message:', msg);
-                    if (msg.correlationId === correlationId) {
+                    if (msg.CorrelationId === correlationId) {
                         clearTimeout(timeout);
                         this.queueManager.cancelConsumer(correlationId);
                         resolve(msg.result);

@@ -83,12 +83,12 @@ class RabbitMQManager {
 
         try {
             await this.channel.assertQueue(queue, { durable: true });
-            console.log(`Consuming messages from queue: ${queue}`);
             const { consumerTag } = this.channel.consume(queue, (msg) => {
                 if (msg !== null) {
-                    const content = msg.content.toString();
-                    if (!correlationId || msg.CorrelationId === correlationId) {
-                        messageHandler(JSON.parse(content));
+                    const content = JSON.parse(msg.content.toString());
+                    console.log(`Content: ${content}`, content.CorrelationId, correlationId);
+                    if (!correlationId || content.CorrelationId === correlationId) {
+                        messageHandler(content);
                         this.channel.ack(msg);
                     }
                     else {

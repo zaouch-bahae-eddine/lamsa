@@ -219,7 +219,7 @@ func (a *AudioManager) calculateThresholdSilence(audioBuffer *audio.IntBuffer, s
 }
 
 func (a *AudioManager) publishChunkToRabbitMQ(chunk *AudioChunk) error {
-
+	log.Printf("Publishing chunk %d to RabbitMQ audio_chunk_queue", chunk.ChunkID)
 	msg, err := json.Marshal(chunk)
 	if err != nil {
 		log.Printf("Error marshalling chunk: %v", err)
