@@ -5,7 +5,6 @@ import (
 	"edit_video_microservice/db/repository"
 	"edit_video_microservice/service/animationManager"
 	"edit_video_microservice/service/textManager"
-	"image"
 	"image/color"
 	"log"
 )
@@ -34,8 +33,8 @@ func main() {
 	segments = textManager.Words(1, data, &endTime, 220, fontFace, true)
 	animation := animationManager.NewAninmationManager(
 		animationManager.Rectangle{
-			TopLeft:     image.Point{X: 180, Y: 100},
-			BottomRight: image.Point{X: 400, Y: 100},
+			TopLeft:     animationManager.Point{X: 180, Y: 100},
+			BottomRight: animationManager.Point{X: 400, Y: 100},
 			Color:       color.RGBA{R: 20, G: 20, B: 220, A: 255},
 		},
 		animationManager.FontOptions{

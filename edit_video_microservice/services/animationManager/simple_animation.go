@@ -17,9 +17,13 @@ type AnimationManagerInterface interface {
 	AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textManager.LineSegment, face font.Face) error
 }
 
+type Point struct {
+	X, Y int
+}
+
 type Rectangle struct {
-	TopLeft     image.Point
-	BottomRight image.Point
+	TopLeft     Point
+	BottomRight Point
 	Color       color.RGBA
 }
 type FontOptions struct {

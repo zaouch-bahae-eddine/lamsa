@@ -99,7 +99,7 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 			return err
 		}
 		log.Println("All chunks processed. Sending to video editing queue")
-		t.rabbitmq.Publisher(fmt.Sprintf("%d", audioChunk.VideoID), os.Getenv("transcriber_req_video_editing_queue"))
+		t.rabbitmq.Publisher(string(jsonData), os.Getenv("transcriber_req_video_editing_queue"))
 		t.rabbitmq.Publisher(string(jsonData), os.Getenv("transcription_results_queue"))
 	}
 
