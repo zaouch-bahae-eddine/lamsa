@@ -19,6 +19,7 @@ const OUTPUT_DIR = "tmp/output"
 
 type EditVideoControllerInterface interface {
 	EditVideo()
+	ProcessEditVideo(msg []byte) error
 }
 
 type EditVideoController struct {
@@ -39,7 +40,12 @@ type EditedVideo struct {
 	Url           string
 }
 
-func NewEditVideoController(rmq rabbitmq.RabbitMQInterface, minioService minio.MinioServiceInterface, videoRepo repository.VideoRepoInterface, transcriptionRepo repository.TranscriptionRepoInterface) EditVideoControllerInterface {
+func NewEditVideoController(
+	rmq rabbitmq.RabbitMQInterface,
+	minioService minio.MinioServiceInterface,
+	videoRepo repository.VideoRepoInterface,
+	transcriptionRepo repository.TranscriptionRepoInterface,
+) EditVideoControllerInterface {
 	return &EditVideoController{
 		rabbitmq:          rmq,
 		minio:             minioService,
@@ -56,10 +62,10 @@ func (e *EditVideoController) EditVideo() {
 	}
 	defer e.rabbitmq.Close()
 
-	e.rabbitmq.Consume(e.processEditVideo, os.Getenv("edit_video_queue"), 10, 0)
+	e.rabbitmq.Consume(e.ProcessEditVideo, os.Getenv("transcriber_req_video_editing_queue"), 10, 0)
 }
 
-func (e *EditVideoController) processEditVideo(msg []byte) error {
+func (e *EditVideoController) ProcessEditVideo(msg []byte) error {
 	log.Println("Processing edit video")
 	var editVideoReq MsgEditingQueue
 	err := json.Unmarshal(msg, &editVideoReq)
@@ -75,14 +81,25 @@ func (e *EditVideoController) processEditVideo(msg []byte) error {
 		return err
 	}
 	video, err := e.videoRepo.GetVideoById(editVideoReq.VideoId)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
 
+	// get video from minio
+	videoPath := fmt.Sprintf("%s/%s", VIDEO_DIR, video.AwsKey)
+	// err = e.minio.DownloadFileFromMinIO(os.Getenv("MEDIA_BUCKET"), video.AwsKey, videoPath)
+	// if err != nil {
+	// 	fmt.Println("Error:", err)
+	// 	return err
+	// }
+
+	// format the transcriptions
 	fontFace, err := textManager.LoadFont("AR/ttf/FrutigerLTArabic-75Black.ttf", 16)
 	if err != nil {
 		log.Printf("Error loading font: %v\n", err)
 		return err
 	}
-
-	// format the transcriptions
 	formatedTranscriptions := textManager.NewSegment(transcriptions).Sementation(220, fontFace, true)
 
 	// enimate video
@@ -100,28 +117,32 @@ func (e *EditVideoController) processEditVideo(msg []byte) error {
 		},
 	)
 
-	// get video from minio
-	videoPath := fmt.Sprintf("%s/%s", VIDEO_DIR, video.AwsKey)
-	err = e.minio.DownloadFileFromMinIO(os.Getenv("MEDIA_BUCKET"), video.AwsKey, videoPath)
-	if err != nil {
-		fmt.Println("Error:", err)
-		return err
-	}
-
 	outputVideoName := video.AwsKey[:len(video.AwsKey)-4] + "_edited" + video.AwsKey[len(video.AwsKey)-4:]
 	editedVideoPath := fmt.Sprintf("%s/%s", OUTPUT_DIR, outputVideoName)
+	log.Printf("Edited video path: %s\n", editedVideoPath)
+
 	if err := animation.AddSubtitlesToVideo(videoPath, editedVideoPath, formatedTranscriptions, fontFace); err != nil {
 		log.Printf("Error adding subtitles to video: %v\n", err)
 		return err
 	}
 
 	// upload edited video to minio
+	url, err := e.minio.UploadFileToMinIO(os.Getenv("MEDIA_BUCKET"), editedVideoPath, editedVideoPath)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
+	log.Printf("Edited video url: %s\n", url)
 	videoMsg := EditedVideo{
 		CorrelationId: editVideoReq.CorrelationId,
 		VideoId:       editVideoReq.VideoId,
-		Url:           editedVideoPath,
+		Url:           url,
 	}
 	videoMsgEncoded, err := json.Marshal(videoMsg)
-	e.minio.UploadFileToMinIO(os.Getenv("MEDIA_BUCKET"), editedVideoPath, outputVideoName)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
 	e.rabbitmq.Publisher(string(videoMsgEncoded), os.Getenv("transcription_results_queue"))
+	return nil
 }

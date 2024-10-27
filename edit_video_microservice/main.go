@@ -9,6 +9,7 @@ import (
 	"edit_video_microservice/services/rabbitmq"
 	"log"
 	"os"
+	"time"
 )
 
 func main() {
@@ -41,6 +42,7 @@ func main() {
 		AccessKeyID:     os.Getenv("MINIO_ACCESS_KEY"),
 		SecretAccessKey: os.Getenv("MINIO_SECRET_KEY"),
 		UseSSL:          os.Getenv("MINIO_USE_SSL") == "true",
+		ExpiryTime:      time.Hour * 1,
 	})
 	if err != nil {
 		log.Fatalf("Error connecting to Minio: %v", err)
@@ -53,7 +55,10 @@ func main() {
 		minioService,
 		videoRepo,
 		transcriptionRepo,
-	).EditVideo()
+	).ProcessEditVideo([]byte(`{
+		"CorrelationId": "123",
+		"VideoId": 36
+	}`))
 
 	// keep the service running
 	select {}

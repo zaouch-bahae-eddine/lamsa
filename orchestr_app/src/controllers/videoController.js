@@ -102,7 +102,7 @@ class VideoController {
         try {
             const correlationId = uuidv4();
             
-            await this.queueManager.publishMessage('orchester_req_video_transcribe_queue', JSON.stringify({ videoId, videoLanguage, correlationId }));
+            await this.queueManager.publishMessage('orchester_req_video_transcribe_queue', JSON.stringify({ videoId, lang: videoLanguage, correlationId }));
 
             const resultPromise = new Promise((resolve, reject) => {
                 const timeout = setTimeout(() => {
@@ -115,12 +115,16 @@ class VideoController {
                     if (msg.CorrelationId === correlationId) {
                         clearTimeout(timeout);
                         this.queueManager.cancelConsumer(correlationId);
-                        resolve(msg.result);
+                        console.log('Received transcription:', msg);
+                        resolve(msg);
                     }
                 }, correlationId);
             });
 
-            const result = await resultPromise;
+            const result = await resultPromise.catch((error) => {
+                console.error('Error:', error);
+                return res.json({ transcription: false, status: 500 });
+            });
             return res.json({ transcription: result });
         } catch (error) {
             console.error('Error:', error);

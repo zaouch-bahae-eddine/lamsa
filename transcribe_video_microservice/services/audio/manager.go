@@ -25,20 +25,14 @@ type AudioManagerInterface interface {
 	ChunkAudio(mainAudioPath string, chunksPath string, videoMetadata VideoTranscriptionReq, chunkDuration float64) error
 }
 
-type VideoTranscriptionReq struct {
-	CorrelationId string
-	VideoId       int
-	Language      string
-}
-
 type AudioManager struct {
 	rabbitmq rabbitmq.RabbitMQInterface
 }
 
-func NewAudioManager(rmq rabbitmq.RabbitMQInterface) AudioManagerInterface {
-	return &AudioManager{
-		rabbitmq: rmq,
-	}
+type VideoTranscriptionReq struct {
+	CorrelationId string
+	VideoId       int
+	Lang          string
 }
 
 type AudioChunk struct {
@@ -48,6 +42,12 @@ type AudioChunk struct {
 	ChunkPath     string
 	TotalChunk    int
 	Lang          string
+}
+
+func NewAudioManager(rmq rabbitmq.RabbitMQInterface) AudioManagerInterface {
+	return &AudioManager{
+		rabbitmq: rmq,
+	}
 }
 
 func (a *AudioManager) whiteNoise() []int {
@@ -188,7 +188,7 @@ func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, vide
 		ChunkPath:     filename,
 		ChunkID:       chunkId,
 		TotalChunk:    totalChunk,
-		Lang:          videoMetadata.Language,
+		Lang:          videoMetadata.Lang,
 	})
 }
 

@@ -1,8 +1,8 @@
 package animationManager
 
 import (
-	"edit_video_microservice/service/editingManager"
-	"edit_video_microservice/service/textManager"
+	"edit_video_microservice/services/editingManager"
+	"edit_video_microservice/services/textManager"
 	"fmt"
 	"image"
 	"image/color"
@@ -62,7 +62,8 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 	log.Printf("FPS: %f, Width: %d, Height: %d\n", fps, width, height)
 
 	// Create VideoWriter object
-	writer, err := gocv.VideoWriterFile(outputVideo, "mp4v", fps, width, height, true)
+	log.Printf("Creating video writer: %s\n", outputVideo)
+	writer, err := gocv.VideoWriterFile(outputVideo, "avc1", fps, width, height, true)
 	if err != nil {
 		return fmt.Errorf("error creating video writer: %v", err)
 	}

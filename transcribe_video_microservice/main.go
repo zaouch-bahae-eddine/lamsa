@@ -43,7 +43,12 @@ func main() {
 	rabbitmq.DeclareQueue(os.Getenv("transcription_results_queue"))
 
 	// minio connection
-	minioService, err := minio.NewMinioService()
+	minioService, err := minio.NewMinioService(minio.MinioConfig{
+		Endpoint:        os.Getenv("MINIO_ENDPOINT"),
+		AccessKeyID:     os.Getenv("MINIO_ACCESS_KEY"),
+		SecretAccessKey: os.Getenv("MINIO_SECRET_KEY"),
+		UseSSL:          os.Getenv("MINIO_USE_SSL") == "true",
+	})
 	if err != nil {
 		log.Fatalf("Error connecting to Minio: %v", err)
 		return

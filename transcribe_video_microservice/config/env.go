@@ -22,10 +22,11 @@ func ImportEnv() {
 	os.Setenv("orchester_req_video_transcribe_queue", "orchester_req_video_transcribe_queue")
 	os.Setenv("transcription_results_queue", "transcription_results_queue")
 
-	os.Setenv("MINIO_URL", "localhost:9000")
+	os.Setenv("MINIO_ENDPOINT", "localhost:9000")
 	os.Setenv("MEDIA_BUCKET", "user-media")
-	os.Setenv("MINIO_USER_NAME", "admin")
-	os.Setenv("MINIO_PASSWORD", "password")
+	os.Setenv("MINIO_ACCESS_KEY", "admin")
+	os.Setenv("MINIO_SECRET_KEY", "password")
+	os.Setenv("MINIO_USE_SSL", "false")
 
 	os.Setenv("REDIS_URL", "localhost:6379")
 	os.Setenv("REDIS_PASSWORD", "mypassword")
