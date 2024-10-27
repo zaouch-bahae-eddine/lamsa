@@ -60,6 +60,10 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 		fmt.Println("Error:", err)
 		return err
 	}
+	msgEditingQueue := audio.VideoTranscriptionReq{
+		CorrelationId: audioChunk.CorrelationId,
+		VideoId:       audioChunk.VideoID,
+	}
 
 	transcription, err := t.wit.SendDictationRequest(audioChunk)
 	if err != nil {
@@ -93,14 +97,13 @@ func (t *TranscriberController) processChunk(msg []byte) error {
 	}
 
 	if int(prcessedChunks) == audioChunk.TotalChunk {
-		jsonData, err := json.Marshal(audioChunk)
+		jsonData, err := json.Marshal(msgEditingQueue)
 		if err != nil {
 			log.Println("Error marshalling audio chunk:", err)
 			return err
 		}
 		log.Println("All chunks processed. Sending to video editing queue")
 		t.rabbitmq.Publisher(string(jsonData), os.Getenv("transcriber_req_video_editing_queue"))
-		t.rabbitmq.Publisher(string(jsonData), os.Getenv("transcription_results_queue"))
 	}
 
 	err = os.Remove(audioChunk.ChunkPath)

@@ -25,12 +25,6 @@ type AudioController struct {
 	audioService audio.AudioManagerInterface
 }
 
-type VideoTranscriptionReqT struct {
-	VideoId       int    `json:"videoId"`
-	Language      string `json:"videoLanguage"`
-	CorrelationId string `json:"correlationId"`
-}
-
 func NewAudioController(rmq rabbitmq.RabbitMQInterface, videoRepo repository.VideoRepoInterface, minioService minio.MinioServiceInterface) AudioControllerInterface {
 	return &AudioController{
 		rabbitmq:     rmq,

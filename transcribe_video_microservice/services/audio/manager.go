@@ -26,9 +26,9 @@ type AudioManagerInterface interface {
 }
 
 type VideoTranscriptionReq struct {
-	VideoId       int    `json:"videoId"`
-	Language      string `json:"videoLanguage"`
-	CorrelationId string `json:"correlationId"`
+	CorrelationId string
+	VideoId       int
+	Language      string
 }
 
 type AudioManager struct {
@@ -132,7 +132,7 @@ func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, video
 				currentChunk.Data = append(white, currentChunk.Data...)
 				currentChunk.Data = append(currentChunk.Data, white...)
 				chunkId++
-				a.saveChunk(chunksPath, currentChunk, videoMetadata.VideoId, chunkId, videoMetadata.Language, totalChunks, videoMetadata.CorrelationId)
+				a.saveChunk(chunksPath, currentChunk, videoMetadata, chunkId, totalChunks)
 				currentChunk = &audio.IntBuffer{}
 				silenceChunk = &audio.IntBuffer{}
 			}
@@ -150,7 +150,7 @@ func (a *AudioManager) ChunkAudio(mainAudioPath string, chunksPath string, video
 		chunkId++
 		currentChunk.Data = append(white, currentChunk.Data...)
 		currentChunk.Data = append(currentChunk.Data, white...)
-		a.saveChunk(chunksPath, currentChunk, videoMetadata.VideoId, chunkId, videoMetadata.Language, totalChunks, videoMetadata.CorrelationId)
+		a.saveChunk(chunksPath, currentChunk, videoMetadata, chunkId, totalChunks)
 	}
 	return nil
 }
@@ -161,8 +161,8 @@ func (a *AudioManager) isSilent(sample int, silenceThreshold int) bool {
 
 // Save chunk to disk
 // AND publish chunk to RabbitMQ
-func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, videoId int, chunkId int, lang string, totalChunk int, correlationId string) {
-	filename := fmt.Sprintf("%s/%d-chunk-%d.wav", chunksPath, videoId, chunkId)
+func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, videoMetadata VideoTranscriptionReq, chunkId int, totalChunk int) {
+	filename := fmt.Sprintf("%s/%d-chunk-%d.wav", chunksPath, videoMetadata.VideoId, chunkId)
 
 	chunk.Format = &audio.Format{
 		NumChannels: 1,
@@ -183,12 +183,12 @@ func (a *AudioManager) saveChunk(chunksPath string, chunk *audio.IntBuffer, vide
 	}
 
 	a.publishChunkToRabbitMQ(&AudioChunk{
-		CorrelationId: correlationId,
-		VideoID:       videoId,
+		CorrelationId: videoMetadata.CorrelationId,
+		VideoID:       videoMetadata.VideoId,
 		ChunkPath:     filename,
 		ChunkID:       chunkId,
 		TotalChunk:    totalChunk,
-		Lang:          lang,
+		Lang:          videoMetadata.Language,
 	})
 }
 

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 )
 
-type TranscriptionRepo interface {
+type TranscriptionRepoInterface interface {
 	Create(transcription *model.Transcription) error
 	GetTranscriptions(videoID int) ([]model.Transcription, error)
 	// PrintTokens(transcription []textManager.SimpleSegment)
@@ -16,7 +16,7 @@ type transcriptionRepo struct {
 	db *sql.DB
 }
 
-func NewTranscriptionRepo(db *sql.DB) TranscriptionRepo {
+func NewTranscriptionRepo(db *sql.DB) TranscriptionRepoInterface {
 	return &transcriptionRepo{db: db}
 }
 

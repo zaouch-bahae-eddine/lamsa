@@ -1,52 +1,60 @@
 package main
 
 import (
+	"edit_video_microservice/config"
+	"edit_video_microservice/controllers"
 	"edit_video_microservice/db"
 	"edit_video_microservice/db/repository"
-	"edit_video_microservice/service/animationManager"
-	"edit_video_microservice/service/textManager"
-	"image/color"
+	"edit_video_microservice/services/minio"
+	"edit_video_microservice/services/rabbitmq"
 	"log"
+	"os"
 )
 
 func main() {
+	// import env variables
+	config.ImportEnv()
 
-	db, err := db.NewPostgresDB("host=localhost port=5432 user=postgres password=password dbname=app_db sslmode=disable")
+	// db connection
+	db, err := db.NewPostgresDB(os.Getenv("psqlInfo"))
 	if err != nil {
 		log.Fatal(err)
 	}
-	repo := repository.NewTranscriptionRepo(db)
+	videoRepo := repository.NewVideoRepo(db)
+	transcriptionRepo := repository.NewTranscriptionRepo(db)
 
-	data, err := repo.GetTranscriptions(1)
-	if err != nil {
-		log.Fatal(err)
+	// rabbitmq connection
+	rabbitmq := rabbitmq.NewRabbitMQ()
+	if rabbitmq == nil {
+		log.Fatalf("Error connecting to RabbitMQ: %v", err)
+		return
 	}
-
-	fontFace, err := textManager.LoadFont("AR/ttf/FrutigerLTArabic-75Black.ttf", 16)
+	err = rabbitmq.ConnectToQueue()
 	if err != nil {
-		log.Printf("Error loading font: %v\n", err)
+		log.Fatalf("Error connecting to RabbitMQ: %v", err)
 		return
 	}
 
-	var segments []textManager.LineSegment
-	endTime := 0
-	segments = textManager.Words(1, data, &endTime, 220, fontFace, true)
-	animation := animationManager.NewAninmationManager(
-		animationManager.Rectangle{
-			TopLeft:     animationManager.Point{X: 180, Y: 100},
-			BottomRight: animationManager.Point{X: 400, Y: 100},
-			Color:       color.RGBA{R: 20, G: 20, B: 220, A: 255},
-		},
-		animationManager.FontOptions{
-			Color:       color.RGBA{R: 255, G: 0, B: 0, A: 255},
-			Orientation: "rtl",
-			LineSpacing: 1.5,
-			WordSpacing: 1,
-		},
-	)
-
-	if err := animation.AddSubtitlesToVideo("./tmp/video.mp4", "./tmp/output_video_with_subtitles.mp4", segments, fontFace); err != nil {
-		log.Printf("Error adding subtitles to video: %v\n", err)
+	// minio connection
+	minioService, err := minio.NewMinioService(minio.MinioConfig{
+		Endpoint:        os.Getenv("MINIO_ENDPOINT"),
+		AccessKeyID:     os.Getenv("MINIO_ACCESS_KEY"),
+		SecretAccessKey: os.Getenv("MINIO_SECRET_KEY"),
+		UseSSL:          os.Getenv("MINIO_USE_SSL") == "true",
+	})
+	if err != nil {
+		log.Fatalf("Error connecting to Minio: %v", err)
 		return
 	}
+
+	// start listening and processing video to audio chunks
+	go controllers.NewEditVideoController(
+		rabbitmq,
+		minioService,
+		videoRepo,
+		transcriptionRepo,
+	).EditVideo()
+
+	// keep the service running
+	select {}
 }
