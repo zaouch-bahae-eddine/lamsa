@@ -8,10 +8,15 @@ import (
 	"image/color"
 	"image/draw"
 	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
 
 	"gocv.io/x/gocv"
 	"golang.org/x/image/font"
 )
+
+const TMP_OUTPUT_DIR = "tmp/output"
 
 type AnimationManagerInterface interface {
 	AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textManager.LineSegment, face font.Face) error
@@ -48,6 +53,10 @@ func NewAninmationManager(frame Rectangle, fontOption FontOptions) AnimationMana
 }
 
 func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string, segments []textManager.LineSegment, face font.Face) error {
+	// Create temporary file for video without audio
+	tempDir := filepath.Dir(outputVideo)
+	tempVideoPath := filepath.Join(tempDir, "temp_"+filepath.Base(outputVideo))
+
 	// Open the video file
 	video, err := gocv.VideoCaptureFile(inputVideo)
 	if err != nil {
@@ -63,7 +72,7 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 
 	// Create VideoWriter object
 	log.Printf("Creating video writer: %s\n", outputVideo)
-	writer, err := gocv.VideoWriterFile(outputVideo, "avc1", fps, width, height, true)
+	writer, err := gocv.VideoWriterFile(tempVideoPath, "avc1", fps, width, height, true)
 	if err != nil {
 		return fmt.Errorf("error creating video writer: %v", err)
 	}
@@ -111,19 +120,6 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 				opt.Frame.BottomRight.Y+int((lineHeight+spacebetweenLines)*len(segments[currentSegmentIndex].Lines)),
 			), opt.Frame.Color, -1)
 
-			gocv.Rectangle(&overlay, image.Rect(
-				0,
-				0,
-				5,
-				360,
-			), color.RGBA{0, 0, 255, 255}, -1)
-			gocv.Rectangle(&overlay, image.Rect(
-				0,
-				0,
-				7,
-				50,
-			), color.RGBA{255, 255, 255, 255}, -1)
-
 			// Convert gocv.Mat to image.Image
 			img, _ := overlay.ToImage()
 			rgba := image.NewRGBA(img.Bounds())
@@ -166,5 +162,27 @@ func (opt *animationManager) AddSubtitlesToVideo(inputVideo, outputVideo string,
 		// 	break
 		// }
 	}
+	writer.Close()
+	video.Close()
+
+	// Add audio to the video
+	// Combine video with original audio using FFmpeg
+	cmd := exec.Command("ffmpeg",
+		"-i", tempVideoPath, // Edited video
+		"-i", inputVideo, // Original video (for audio)
+		"-c:v", "copy", // Copy video without re-encoding
+		"-c:a", "copy", // Copy audio without re-encoding
+		"-map", "0:v:0", // Use video from first input
+		"-map", "1:a:0", // Use audio from second input
+		"-y", // Overwrite output file if exists
+		outputVideo,
+	)
+
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("error combining video and audio: %v", err)
+	}
+
+	// Clean up temp file
+	os.Remove(tempVideoPath)
 	return nil
 }

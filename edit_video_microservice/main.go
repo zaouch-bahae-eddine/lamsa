@@ -55,10 +55,7 @@ func main() {
 		minioService,
 		videoRepo,
 		transcriptionRepo,
-	).ProcessEditVideo([]byte(`{
-		"CorrelationId": "123",
-		"VideoId": 36
-	}`))
+	).EditVideo()
 
 	// keep the service running
 	select {}

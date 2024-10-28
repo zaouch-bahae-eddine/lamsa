@@ -88,11 +88,11 @@ func (e *EditVideoController) ProcessEditVideo(msg []byte) error {
 
 	// get video from minio
 	videoPath := fmt.Sprintf("%s/%s", VIDEO_DIR, video.AwsKey)
-	// err = e.minio.DownloadFileFromMinIO(os.Getenv("MEDIA_BUCKET"), video.AwsKey, videoPath)
-	// if err != nil {
-	// 	fmt.Println("Error:", err)
-	// 	return err
-	// }
+	err = e.minio.DownloadFileFromMinIO(os.Getenv("MEDIA_BUCKET"), video.AwsKey, videoPath)
+	if err != nil {
+		fmt.Println("Error:", err)
+		return err
+	}
 
 	// format the transcriptions
 	fontFace, err := textManager.LoadFont("AR/ttf/FrutigerLTArabic-75Black.ttf", 16)
