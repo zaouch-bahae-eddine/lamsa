@@ -105,7 +105,7 @@ func (e *EditVideoController) ProcessEditVideo(msg []byte) error {
 	// enimate video
 	animation := animationManager.NewAninmationManager(
 		animationManager.Rectangle{
-			TopLeft:     animationManager.Point{X: 180, Y: 100},
+			TopLeft:     animationManager.Point{X: 0, Y: 100},
 			BottomRight: animationManager.Point{X: 400, Y: 0},
 			Color:       color.RGBA{R: 20, G: 20, B: 220, A: 255},
 		},

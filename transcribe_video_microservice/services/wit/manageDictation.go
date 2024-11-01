@@ -75,7 +75,9 @@ func (w *WitManager) sendRequest(fileContent []byte, audioChunk audio.AudioChunk
 		"Transfer-Encoding": {"chunked"},
 	}
 
-	client := &http.Client{Timeout: 60 * time.Second}
+	log.Println("Bearer " + BearerFromLang(audioChunk.Lang))
+
+	client := &http.Client{Timeout: 600 * time.Second}
 	res, err := client.Do(req)
 
 	if err != nil {
